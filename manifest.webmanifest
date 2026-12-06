@@ -1,0 +1,38 @@
+{
+ "name": "Sawad-e-Azam",
+ "short_name": "Sawad-e-Azam",
+ "description": "Ahle Sunnat wa Jama'at ka deeni saathi: Quran, namaz, Zakat, kitabein aur bahut kuch",
+ "start_url": "./index.html",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#0B231D",
+ "theme_color": "#0B231D",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-512-maskable.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "id": "./",
+ "categories": [
+  "lifestyle",
+  "education"
+ ],
+ "prefer_related_applications": false,
+ "related_applications": []
+}
