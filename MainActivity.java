@@ -1,0 +1,179 @@
+package com.sawadeazam.app;
+
+import android.Manifest;
+import android.app.AlarmManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.webkit.JavascriptInterface;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.BridgeActivity;
+import java.util.ArrayList;
+
+public class MainActivity extends BridgeActivity {
+  private static final int REQ = 4711;
+
+  @Override
+  public void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    try {
+      getBridge().getWebView().addJavascriptInterface(new SawadNative(), "SawadNative");
+    } catch (Exception e) {
+    }
+    askRuntimePermissions();
+  }
+
+  private void askRuntimePermissions() {
+    ArrayList<String> need = new ArrayList<String>();
+    String[] base = new String[] { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION };
+    for (String p : base) {
+      if (ContextCompat.checkSelfPermission(this, p) != PackageManager.PERMISSION_GRANTED) need.add(p);
+    }
+    if (Build.VERSION.SDK_INT >= 33
+        && ContextCompat.checkSelfPermission(this, "android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+      need.add("android.permission.POST_NOTIFICATIONS");
+    }
+    if (!need.isEmpty()) {
+      ActivityCompat.requestPermissions(this, need.toArray(new String[0]), REQ);
+    } else {
+      markPermsDone();
+    }
+  }
+
+  private void markPermsDone() {
+    SharedPreferences sp = getSharedPreferences("sawad", Context.MODE_PRIVATE);
+    sp.edit().putBoolean("permsDone", true).apply();
+  }
+
+  @Override
+  public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    if (requestCode == REQ) markPermsDone();
+  }
+
+  @Override
+  public void onResume() {
+    super.onResume();
+    // after the permission boxes: once, ask for exact alarms, then "unrestricted battery" (needed for azaan with the app closed)
+    try {
+      SharedPreferences sp = getSharedPreferences("sawad", Context.MODE_PRIVATE);
+      if (!sp.getBoolean("permsDone", false)) return;
+      if (!sp.getBoolean("alarmAsked", false)) {
+        sp.edit().putBoolean("alarmAsked", true).apply();
+        if (!canExact()) {
+          openAlarm();
+          return;
+        }
+      }
+      if (!sp.getBoolean("batAsked", false)) {
+        sp.edit().putBoolean("batAsked", true).apply();
+        if (!batteryOk()) {
+          openBattery();
+        }
+      }
+    } catch (Exception e) {
+    }
+  }
+
+  private boolean hasLoc() {
+    return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+  }
+
+  private boolean canExact() {
+    if (Build.VERSION.SDK_INT < 31) return true;
+    AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+    return am == null || am.canScheduleExactAlarms();
+  }
+
+  private boolean batteryOk() {
+    PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+    return pm == null || pm.isIgnoringBatteryOptimizations(getPackageName());
+  }
+
+  private void openAlarm() {
+    try {
+      Intent i = new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM", Uri.parse("package:" + getPackageName()));
+      startActivity(i);
+    } catch (Exception e) {
+      openAppSettings();
+    }
+  }
+
+  private void openBattery() {
+    try {
+      Intent i = new Intent("android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", Uri.parse("package:" + getPackageName()));
+      startActivity(i);
+    } catch (Exception e) {
+      openAppSettings();
+    }
+  }
+
+  private void openAppSettings() {
+    try {
+      Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
+      startActivity(i);
+    } catch (Exception e) {
+    }
+  }
+
+  public class SawadNative {
+    @JavascriptInterface
+    public void requestPerms() {
+      runOnUiThread(new Runnable() {
+        public void run() {
+          askRuntimePermissions();
+        }
+      });
+    }
+
+    @JavascriptInterface
+    public void openSettings() {
+      runOnUiThread(new Runnable() {
+        public void run() {
+          openAppSettings();
+        }
+      });
+    }
+
+    @JavascriptInterface
+    public void openAlarmSettings() {
+      runOnUiThread(new Runnable() {
+        public void run() {
+          openAlarm();
+        }
+      });
+    }
+
+    @JavascriptInterface
+    public void openBatterySettings() {
+      runOnUiThread(new Runnable() {
+        public void run() {
+          openBattery();
+        }
+      });
+    }
+
+    @JavascriptInterface
+    public boolean hasLocation() {
+      return hasLoc();
+    }
+
+    @JavascriptInterface
+    public boolean canExact() {
+      return MainActivity.this.canExact();
+    }
+
+    @JavascriptInterface
+    public boolean batteryOk() {
+      return MainActivity.this.batteryOk();
+    }
+  }
+}

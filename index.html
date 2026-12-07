@@ -9254,6 +9254,7 @@ function renderApp(){
   else if(appScreen.name==='zakat') content = screenZakat();
   else if(appScreen.name==='tauqeet') content = screenTauqeet();
   else if(appScreen.name==='shop') content = screenShop();
+  else if(appScreen.name==='seller') content = screenSeller();
   else if(appScreen.name==='ramadan') content = screenRamadan();
   else if(appScreen.name==='events') content = screenEvents();
   else if(appScreen.name==='mirath') content = screenMirath();
@@ -11356,7 +11357,7 @@ function splashInner(b, lang){
     const r = n => { const v = Math.sin(i*97.13 + n*12.9898) * 43758.5453; return ((v % 1) + 1) % 1; };
     return `<i style="left:${(r(1)*100).toFixed(1)}%;top:${(r(2)*100).toFixed(1)}%;--d:${(2+r(3)*3).toFixed(2)}s;--s:${(1+r(4)*2).toFixed(1)}px;animation-delay:${(r(5)*3).toFixed(2)}s"></i>`;
   }).join('');
-  const rtl = /[\u0590-\u08FF]/.test(name);
+  const rtl = /[\u0590-\u0DFF]/.test(name);
   const nameHtml = rtl ? `<span class="c" style="--k:0">${escapeHtml(name)}</span>`
     : Array.from(name).map((ch, i)=>`<span class="c" style="--k:${i}">${ch===' ' ? '&nbsp;' : escapeHtml(ch)}</span>`).join('');
   const mark = b.logo ? `<img class="sp2-img" alt="" src="${b.logo}">` : domeSvg(112);
@@ -11913,6 +11914,7 @@ service cloud.firestore {
     function adminDoc() { return get(/databases/$(database)/documents/config/admin).data; }
     function isAdmin() { return signedIn() && adminExists() && (adminDoc().uid == request.auth.uid || request.auth.uid in adminDoc().get('devices', [])); }
     function isStaff() { return isAdmin() || (signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid))); }
+    function notBlocked() { return signedIn() && !exists(/databases/$(database)/documents/blocks/$(request.auth.uid)); }
     function myScholarId() { return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.get('scholarId', ''); }
 
     match /config/admin {
@@ -11932,7 +11934,7 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if isAdmin()
         || (isStaff() && request.resource.data.type in ['articles', 'qa'])
-        || (signedIn() && request.resource.data.type == 'qa' && request.resource.data.askerUid == request.auth.uid && request.resource.data.answered == false);
+        || (notBlocked() && request.resource.data.type == 'qa' && request.resource.data.askerUid == request.auth.uid && request.resource.data.answered == false);
       allow update: if isAdmin()
         || (isStaff() && resource.data.type in ['articles', 'qa'] && request.resource.data.type in ['articles', 'qa'])
         || (isStaff() && resource.data.type == 'scholars' && myScholarId() == resource.data.id);
@@ -11949,7 +11951,7 @@ service cloud.firestore {
     }
     match /live_chat/{id} {
       allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+      allow create: if notBlocked() && request.resource.data.uid == request.auth.uid
         && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 300
         && request.resource.data.name is string && request.resource.data.name.size() <= 40;
       allow delete: if isStaff();
@@ -11974,6 +11976,63 @@ service cloud.firestore {
         && request.resource.data.code is string && request.resource.data.code.size() == 6;
       allow delete: if isAdmin() || (signedIn() && request.auth.uid == id);
       allow update: if false;
+    }
+
+    match /sellers/{id} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == id);
+      allow write: if isAdmin();
+    }
+    match /sellerReq/{id} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == id);
+      allow create: if notBlocked() && request.auth.uid == id && request.resource.data.keys().hasOnly(['name','upi','code','at'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.upi is string && request.resource.data.upi.size() <= 60
+        && request.resource.data.code is string && request.resource.data.code.size() == 6;
+      allow update: if false;
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == id);
+    }
+    match /shopOrders/{id} {
+      allow read: if isAdmin() || (signedIn() && (resource.data.buyerUid == request.auth.uid || request.auth.uid in resource.data.get('sellerUids', [])));
+      allow create: if notBlocked() && request.resource.data.buyerUid == request.auth.uid
+        && request.resource.data.payStatus == 'pending' && request.resource.data.status == 'New'
+        && request.resource.data.total is number && request.resource.data.total > 0 && request.resource.data.total < 500000
+        && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 40
+        && !('split' in request.resource.data) && !('verifiedAt' in request.resource.data);
+      allow update: if isAdmin()
+        || (signedIn() && resource.data.buyerUid == request.auth.uid && resource.data.payStatus == 'pending'
+            && request.resource.data.payStatus == 'submitted' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payStatus','utr'])
+            && request.resource.data.utr is string && request.resource.data.utr.size() == 12)
+        || (signedIn() && request.auth.uid in resource.data.get('sellerUids', []) && resource.data.payStatus == 'verified'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+            && request.resource.data.status in ['Confirmed','Packed','Shipped','Delivered']);
+      allow delete: if isAdmin();
+    }
+    match /orderPrivate/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.buyerUid == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.buyerUid == request.auth.uid && request.resource.data.keys().hasOnly(['buyerUid','phone','wa']);
+      allow update, delete: if isAdmin();
+    }
+    match /utrs/{u} {
+      allow create: if notBlocked() && u.matches('[0-9]{12}') && request.resource.data.keys().hasOnly(['orderId','by','at']) && request.resource.data.by == request.auth.uid;
+      allow read, delete: if isAdmin();
+      allow update: if false;
+    }
+    match /payouts/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.sellerUid == request.auth.uid);
+      allow write: if isAdmin();
+    }
+    match /audit/{id} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
+    }
+    match /members/{id} {
+      allow read, delete: if isAdmin();
+      allow create, update: if notBlocked() && request.auth.uid == id && request.resource.data.keys().hasOnly(['name','joined','last','dev'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40;
+    }
+    match /blocks/{id} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == id);
+      allow write: if isAdmin();
     }
     match /refs/{code} {
       allow read: if true;
@@ -19084,6 +19143,470 @@ fbAdminCardHtml = function(){
 poolIsAdmin = function(){ try{ return !!(FB.on && FB.net && secIsMasterDevice()); }catch(e){ return false; } };
 const secOnAuth = fbOnAuth;
 fbOnAuth = async function(){ await secOnAuth(); try{ secWatch(); }catch(e){} };
+
+/* ===== FIELD FIXES: steady compass, location that always works, permission helper, azaan scheduling after location ===== */
+/* ---- 1. compass: no mode flipping, no spikes, no tiny jitter ---- */
+const QF = { buf:[], last:null, top:null, ts:0 };
+qiblaHeadingFromEvent = function(e){
+  if(e.webkitCompassHeading!==undefined && e.webkitCompassHeading!==null && !isNaN(e.webkitCompassHeading)) return e.webkitCompassHeading;
+  if(e.alpha===null || e.alpha===undefined) return null;
+  const r = Math.PI/180, a = e.alpha*r, b = (e.beta||0)*r, g = (e.gamma||0)*r;
+  const cA = Math.cos(a), sA = Math.sin(a), sB = Math.sin(b), cB = Math.cos(b), sG = Math.sin(g), cG = Math.cos(g);
+  const yE = -sA*cB, yN = cA*cB, zE = -(cA*sG + sA*sB*cG), zN = -(sA*sG - cA*sB*cG), mt = Math.hypot(yE,yN), mz = Math.hypot(zE,zN);
+  if(QF.top===null) QF.top = mt >= mz; else if(QF.top && mz > mt*1.4) QF.top = false; else if(!QF.top && mt > mz*1.4) QF.top = true;   // hysteresis: the old code flipped at 45 degrees and the dial jumped
+  const h = (QF.top ? Math.atan2(yE,yN) : Math.atan2(zE,zN)) * 180/Math.PI;
+  const scr = (screen.orientation && typeof screen.orientation.angle==='number') ? screen.orientation.angle : 0;
+  return ((h + (QF.top ? scr : 0)) % 360 + 360) % 360;
+};
+const qfFeed0 = qiblaFeed;
+qiblaFeed = function(h){
+  if(h===null || h===undefined || isNaN(h)) return;
+  const now = performance.now(); if(now - QF.ts < 28) return; QF.ts = now;
+  if(qiblaSmooth===null){ QF.buf = []; QF.last = null; QF.top = null; }
+  QF.buf.push(h); if(QF.buf.length>5) QF.buf.shift();
+  let best = h, bs = Infinity; QF.buf.forEach(a=>{ let s = 0; QF.buf.forEach(b=>{ s += Math.abs(((a-b+540)%360)-180); }); if(s<bs){ bs = s; best = a; } });   // circular median kills spikes
+  if(QF.last!==null && Math.abs(((best-QF.last+540)%360)-180) < 0.9) best = QF.last; else QF.last = best;                                           // dead-band: a still phone gives a still dial
+  qfFeed0(best);
+};
+/* the globe on the Qibla screen must not race: it starts still */
+const qfGlobeStart0 = qGlobeStart;
+qGlobeStart = function(){ if(!ER.qInit){ ER.qInit = true; ER.spin = false; } qfGlobeStart0(); };
+
+/* ---- 2. location: gentle, then precise, then internet, with clear help ---- */
+async function locIp(){
+  const tries = [ ['https://ipwho.is/', j=>j && j.success!==false && j.latitude!=null ? { lat:+j.latitude, lon:+j.longitude, city:j.city||'', country:j.country||'' } : null],
+                  ['https://ipapi.co/json/', j=>j && j.latitude!=null ? { lat:+j.latitude, lon:+j.longitude, city:j.city||'', country:j.country_name||'' } : null] ];
+  for(const [u,f] of tries){ try{ const c = new AbortController(); setTimeout(()=>c.abort(), 7000); const r = await fetch(u, { signal:c.signal }); const x = f(await r.json()); if(x && isFinite(x.lat) && isFinite(x.lon)) return x; }catch(e){} }
+  return null;
+}
+function locGeo(hi, ms){ return new Promise((res, rej)=>navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy:hi, timeout:ms, maximumAge:600000 })); }
+let LOC_BUSY = false;
+requestLocation = function(){
+  if(LOC_BUSY) return; LOC_BUSY = true; prayerStatus = 'loading'; renderApp();
+  const ok = (lat, lon, approx, city, country)=>{ userLocation = { lat, lon, city:city || (approx ? 'Approximate location' : 'Current location'), country:country||'' }; try{ reverseGeocode(lat, lon); }catch(e){} try{ persistLocation(); }catch(e){} fetchPrayerTimes(lat, lon); LOC_BUSY = false; };
+  const fail = m=>{ prayerStatus = 'error'; prayerErrorMsg = m; LOC_BUSY = false; renderApp(); };
+  (async()=>{
+    let err = null;
+    if(navigator.geolocation){
+      try{ const p = await locGeo(false, 12000); return ok(p.coords.latitude, p.coords.longitude, false); }catch(e){ err = e; }
+      if(!err || err.code!==1){ try{ const p = await locGeo(true, 20000); return ok(p.coords.latitude, p.coords.longitude, false); }catch(e){ err = e; } }
+    }
+    const ip = await locIp();
+    if(ip){ ok(ip.lat, ip.lon, true, ip.city, ip.country); showToast(err && err.code===1 ? 'Location permission is off, so an approximate place from the internet is used. Allow Location for exact times.' : 'GPS did not answer, so an approximate place from the internet is used.'); return; }
+    if(err && err.code===1) fail('Location permission is off. Open phone Settings → Apps → Sawad-e-Azam → Permissions → Location → Allow, then tap Refresh. Or search your city below.');
+    else fail('Location did not answer. Turn on Location (GPS) on the phone and tap Refresh, or search your city below.');
+  })();
+};
+/* ask once, shortly after the first start (a normal browser or the Android app shows its own permission box) */
+setTimeout(()=>{ try{ if(!userLocation && !localStorage.getItem('dc:loc-asked')){ localStorage.setItem('dc:loc-asked','1'); requestLocation(); } }catch(e){} }, 7000);
+
+/* ---- 3. the Android permission helper (the app asks at start; this card lets you fix it later) ---- */
+const SN = ()=>window.SawadNative || null;
+const PERM = { loc:null, notif:null, alarm:null, bat:null };
+async function permRefresh(){
+  const s = SN();
+  try{
+    if(s){ PERM.loc = !!s.hasLocation(); PERM.alarm = !!s.canExact(); PERM.bat = !!s.batteryOk(); }
+    else if(navigator.permissions && navigator.permissions.query){ try{ PERM.loc = (await navigator.permissions.query({ name:'geolocation' })).state; }catch(e){} }
+    const LN = natLN(); if(LN){ const p = await LN.checkPermissions(); PERM.notif = p.display==='granted'; } else if('Notification' in window) PERM.notif = Notification.permission==='granted';
+  }catch(e){}
+}
+function permAsk(){ const s = SN(); if(s){ s.requestPerms(); setTimeout(()=>{ permRefresh().then(()=>renderApp()); natSchedule(true); }, 4000); } else { requestLocation(); try{ if('Notification' in window) Notification.requestPermission(); }catch(e){} } }
+function permCardHtml(){
+  const s = SN(), row = (t, v, fix)=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--paper-line);font-size:13px;"><span>${t}</span><span style="display:flex;align-items:center;gap:8px;"><b style="color:${v===true||v==='granted'?'var(--emerald)':(v===null||v==='prompt'?'var(--muted)':'var(--ruby)')};">${v===true||v==='granted'?'✓ On':(v===null||v==='prompt'?'Not asked':'✗ Off')}</b>${fix&&!(v===true||v==='granted')?`<button class="btn-ghost" style="padding:4px 10px;font-size:12px;" onclick="${fix}">Fix</button>`:''}</span></div>`;
+  setTimeout(()=>{ if(!PERM._t){ PERM._t = 1; permRefresh().then(()=>{ PERM._t = 0; try{ if(document.getElementById('perm-card')){ const c = document.getElementById('perm-card'); const n = document.createElement('div'); n.innerHTML = permCardHtml(); const nc = n.firstElementChild; if(nc && nc.dataset.sig!==c.dataset.sig) c.replaceWith(nc); } }catch(e){} }); } }, 50);
+  return `<div class="field" id="perm-card" data-sig="${[PERM.loc,PERM.notif,PERM.alarm,PERM.bat].join('|')}"><label>App permissions</label>
+    ${row('Location (prayer times, Qibla)', PERM.loc, s?'SawadNative.openSettings()':'requestLocation()')}
+    ${row('Notifications (azaan reminder)', PERM.notif, s?'SawadNative.openSettings()':'permAsk()')}
+    ${s ? row('Alarms &amp; reminders (exact time)', PERM.alarm, 'SawadNative.openAlarmSettings()') + row('Battery: unrestricted (azaan in background)', PERM.bat, 'SawadNative.openBatterySettings()') : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"><button class="btn-primary" onclick="permAsk()">Allow permissions</button>${s?`<button class="btn-ghost" onclick="SawadNative.openSettings()">Open app settings</button>`:''}</div></div>`;
+}
+const fixAzs0 = azaanSettingsHtml;
+azaanSettingsHtml = function(){ return permCardHtml() + fixAzs0.apply(this, arguments); };
+/* ---- 4. azaan: find the plugin even when the bridge is slow, and schedule again once prayer times are known ---- */
+natLN = function(){ try{ return (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.LocalNotifications) || null; }catch(e){ return null; } };
+const fixFpt0 = fetchPrayerTimes;
+fetchPrayerTimes = function(){ const r = fixFpt0.apply(this, arguments); try{ Promise.resolve(r).then(()=>setTimeout(()=>natSchedule(true), 700)); }catch(e){} return r; };
+window.addEventListener('load', ()=>{ setTimeout(()=>natSchedule(true), 9000); });
+/* ---- 5. words ---- */
+[["Ahle Sunnat wa Jama'at ka deeni saathi","अहले सुन्नत व जमाअत का दीनी साथी","اہلِ سنت و جماعت کا دینی ساتھی"],
+ ["Location permission is off, so an approximate place from the internet is used. Allow Location for exact times.","लोकेशन की इज़ाज़त बंद है, इसलिए इंटरनेट से अनुमानित जगह ली गई। सही वक़्त के लिए Location की इज़ाज़त दें।","لوکیشن کی اجازت بند ہے، اس لیے انٹرنیٹ سے تقریبی جگہ لی گئی۔ صحیح وقت کے لیے Location کی اجازت دیں۔"],
+ ["App permissions","ऐप की इज़ाज़तें","ایپ کی اجازتیں"],["Allow permissions","इज़ाज़त दें","اجازت دیں"],["Open app settings","ऐप सेटिंग्स खोलें","ایپ سیٹنگز کھولیں"],["Fix","ठीक करें","ٹھیک کریں"],["✓ On","✓ चालू","✓ آن"],["✗ Off","✗ बंद","✗ بند"],["Not asked","अभी नहीं पूछा","ابھی نہیں پوچھا"]
+].forEach(r=>{ if(!Object.prototype.hasOwnProperty.call(I18N, r[0])) I18N[r[0]] = { hi:r[1], ur:r[2] }; });
+
+/* MARKETPLACE: buyers pay ONLY the owner's UPI inside the app; the app keeps a ledger (commission to owner, rest to seller);
+   the owner pays each seller from the Payouts tab. Sellers never receive buyer money directly and never see buyer phone numbers. */
+const MK = { sellers:{}, myProf:null, myReq:null, reqs:[], orders:[], mine:[], pays:[], cur:null, tab:'pay', msg:'', unsubs:[], key:'', busy:false, sf:{ name:'', upi:'' } };
+try{ MK.cur = localStorage.getItem('dc:mk-cur') || null; }catch(e){}
+const mkE = s => escapeHtml(String(s==null?'':s));
+const mkP = x => Math.round((Number(x)||0)*100);                 /* rupees -> paise */
+const mkR = p => '₹' + (p/100).toLocaleString('en-IN', { minimumFractionDigits:(p%100?2:0), maximumFractionDigits:2 });
+const mkUpiOk = u => /^[A-Za-z0-9._\-]{2,}@[A-Za-z][A-Za-z0-9]{1,}$/.test(String(u||'').trim());
+function mkActive(){ try{ return !!(FB.on && FB.db && FB.net && FB.net.uid && DATA && DATA.shop && DATA.shop.market && mkUpiOk(DATA.shop.upi)); }catch(e){ return false; } }
+function mkIsAdmin(){ try{ return !!(FB.on && staffAllowed('admin') && FB.staff && (FB.staff.role||'admin')==='admin'); }catch(e){ return false; } }
+function mkHold(){ return (DATA.shop && DATA.shop.mkHold) === 'paid' ? 'paid' : 'delivered'; }
+function mkDefPct(){ const v = Number(DATA.shop && DATA.shop.mkPct); return isFinite(v) && v>=0 && v<=90 ? v : 10; }
+function mkSellerOf(p){ const id = (p && p.sellerUid) || ((DATA.shop && DATA.shop.catSeller) || {})[p && p.cat] || ''; const s = MK.sellers[id]; return (id && s && s.active!==false) ? id : ''; }
+function mkNew(pre){ const a = new Uint32Array(2); crypto.getRandomValues(a); return pre + (a[0].toString(36)+a[1].toString(36)).toUpperCase().slice(0,6); }
+/* people trying to move the deal outside the app: phone numbers, UPI ids, "pay me directly" */
+function mkBypass(t){ t = String(t||''); return /(\d[\s\-.]?){9,}/.test(t) || /[\w.\-]{2,}@[a-z]{2,}/i.test(t) || /(whats\s*app|wa\.me|paytm|phonepe|gpay|google\s*pay|upi|direct\s*pay|cash\s*me|bhim)/i.test(t); }
+function mkUpiLink(upi, name, amountP, note){ return 'upi://pay?pa='+encodeURIComponent(upi)+'&pn='+encodeURIComponent(name||'Shop')+'&am='+(amountP/100).toFixed(2)+'&cu=INR&tn='+encodeURIComponent(note); }
+function mkLive(){ return document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.closest && document.activeElement.closest('#phone, #shop-root'); }
+function mkRefresh(){
+  if(mkLive()) return;
+  try{ if(appScreen && (appScreen.name==='seller' || appScreen.name==='cart')) renderApp(); }catch(e){}
+  try{ if(document.getElementById('shop-root') && typeof shopSec!=='undefined' && shopSec==='market') renderShopView(); }catch(e){}
+}
+/* ---------- live data ---------- */
+function mkWatch(){
+  if(!(FB.on && FB.db && FB.net && FB.net.uid)) return;
+  const adm = mkIsAdmin(), key = FB.net.uid + (adm?':A':''); if(MK.key===key) return;
+  MK.unsubs.forEach(f=>{ try{ f(); }catch(e){} }); MK.unsubs = []; MK.key = key;
+  const db = FB.db, uid = FB.net.uid, on = (q, fn)=>{ try{ MK.unsubs.push(q.onSnapshot(fn, ()=>{})); }catch(e){} };
+  const list = qs => qs.docs.map(d=>Object.assign({ id:d.id }, d.data()));
+  on(db.collection('shopOrders').where('buyerUid','==',uid), qs=>{ MK.mine = list(qs).sort((a,b)=>(b.at||0)-(a.at||0)); mkRefresh(); });
+  if(adm){
+    on(db.collection('sellers'), qs=>{ MK.sellers = {}; list(qs).forEach(s=>{ MK.sellers[s.id] = s; }); mkRefresh(); });
+    on(db.collection('sellerReq'), qs=>{ const n = MK.reqs.length; MK.reqs = list(qs).sort((a,b)=>(b.at||0)-(a.at||0)); if(MK.reqs.length>n) showToast('A seller is asking for approval (Shop → Payments)'); mkRefresh(); });
+    on(db.collection('shopOrders'), qs=>{ const n = MK.orders.length; MK.orders = list(qs).sort((a,b)=>(b.at||0)-(a.at||0)); if(MK.orders.length>n && n) showToast('New in-app order'); mkRefresh(); });
+    on(db.collection('payouts'), qs=>{ MK.pays = list(qs).sort((a,b)=>(b.at||0)-(a.at||0)); mkRefresh(); });
+  } else {
+    on(db.collection('sellers').doc(uid), sn=>{ MK.myProf = sn.exists ? Object.assign({ id:uid }, sn.data()) : null; mkRefresh(); });
+    on(db.collection('sellerReq').doc(uid), sn=>{ MK.myReq = sn.exists ? sn.data() : null; mkRefresh(); });
+    on(db.collection('shopOrders').where('sellerUids','array-contains',uid), qs=>{ MK.orders = list(qs).sort((a,b)=>(b.at||0)-(a.at||0)); mkRefresh(); });
+    on(db.collection('payouts').where('sellerUid','==',uid), qs=>{ MK.pays = list(qs).sort((a,b)=>(b.at||0)-(a.at||0)); mkRefresh(); });
+  }
+}
+/* ---------- the split ---------- */
+function mkRecompute(o){ let sub = 0; (o.items||[]).forEach(i=>{ const p = shopFind(i.pid); sub += (p ? Number(p.price)||0 : Infinity) * (Number(i.qty)||0); }); return mkP(sub); }
+function mkPctOf(p, sid){   /* product % beats category % beats the seller's own % */
+  const ok = v => v!==undefined && v!==null && v!=='' && isFinite(Number(v)) && Number(v)>=0 && Number(v)<=90;
+  if(p && ok(p.mkPct)) return Number(p.mkPct);
+  const cp = ((DATA.shop && DATA.shop.catPct) || {})[p && p.cat]; if(ok(cp)) return Number(cp);
+  return Math.min(90, Math.max(0, Number((MK.sellers[sid]||{}).pct)||0));
+}
+function mkSplit(o){
+  const sub = mkP(o.sub), disc = mkP(o.disc), out = {}, uids = [];
+  (o.items||[]).forEach(i=>{
+    const p = shopFind(i.pid), sid = p ? mkSellerOf(p) : ''; if(!sid) return;
+    const line = mkP(i.price)*(Number(i.qty)||0), net = sub>0 ? Math.round(line*(sub-disc)/sub) : line, fee = Math.round(net*mkPctOf(p, sid)/100);
+    const x = out[sid] = out[sid] || { gross:0, fee:0, net:0, pct:0 }; x.gross += net; x.fee += fee; x.net += net - fee;
+    if(uids.indexOf(sid)<0) uids.push(sid);
+  });
+  uids.forEach(sid=>{ const x = out[sid]; x.pct = x.gross ? Math.round(x.fee/x.gross*1000)/10 : 0; });
+  return { split:out, sellerUids:uids };
+}
+function mkEarned(uid){   /* paise the seller has earned and may be paid now */
+  return MK.orders.reduce((n,o)=>{ const s = o.payStatus==='verified' && o.split && o.split[uid]; if(!s || o.status==='Cancelled') return n; if(mkHold()==='delivered' && o.status!=='Delivered') return n; return n + s.net; }, 0);
+}
+function mkPending(uid){ return MK.orders.reduce((n,o)=>{ const s = o.payStatus==='verified' && o.split && o.split[uid]; return (s && o.status!=='Cancelled' && !(mkHold()==='paid' || o.status==='Delivered')) ? n + s.net : n; }, 0); }
+function mkPaid(uid){ return MK.pays.filter(x=>x.sellerUid===uid).reduce((n,x)=>n+(Number(x.amount)||0), 0); }
+async function mkAudit(what, ref, extra){ try{ await FB.db.collection('audit').doc(mkNew('A')).set({ by:FB.net.uid, what, ref:String(ref||''), extra:extra||'', at:Date.now() }); }catch(e){} }
+/* ---------- buyer: place order and pay ---------- */
+const __mkShopPlace = shopPlace;
+shopPlace = function(){
+  if(!mkActive()) return __mkShopPlace();
+  mkPlace().catch(e=>{ MK.busy = false; showToast('Could not place the order: '+((e && e.message) || 'unknown error')); });
+};
+async function mkPlace(){
+  if(MK.busy) return;
+  const cfg = shopCfg(), T = cartTotals(), f = shopForm; mkWatch();
+  if(!cfg.open){ showToast('The shop is closed right now'); return; }
+  if(!T.L.length){ showToast('Your cart is empty'); return; }
+  const name = f.name.trim(), phone = f.phone.replace(/\D/g,''), addr = f.address.trim(), wa = f.waSame ? phone : f.wa.replace(/\D/g,'');
+  if(name.length<2){ showToast('Enter your name'); return; }
+  if(phone.length<10){ showToast('Enter a valid 10-digit phone number'); return; }
+  if(wa.length<10){ showToast('Enter your WhatsApp number'); return; }
+  if(addr.length<8){ showToast('Enter your full delivery address'); return; }
+  if(cfg.pins.trim()!=='' && !shopPinOk(f.pin)){ showToast(f.pin.trim() ? 'Sorry, we do not deliver to PIN '+f.pin.trim()+' yet' : 'Enter your PIN code'); return; }
+  if(mkBypass(f.note) || mkBypass(addr)){ showToast('Please do not put phone numbers or UPI ids in the address or note. All talk and payment stays in the app.'); return; }
+  for(const x of T.L){ if(x.i.qty > shopMaxQty(x.p, x.i.size)){ showToast(x.p.name+': only '+shopMaxQty(x.p,x.i.size)+' in stock'); return; } }
+  const id = mkNew('DC'), items = T.L.map(x=>({ pid:x.p.id, name:String(x.p.name).slice(0,80), size:x.i.size||'', qty:x.i.qty, price:Number(x.p.price)||0 }));
+  const sellerUids = []; T.L.forEach(x=>{ const s = mkSellerOf(x.p); if(s && sellerUids.indexOf(s)<0) sellerUids.push(s); });
+  const order = { id, buyerUid:FB.net.uid, at:Date.now(), items, sub:T.sub, disc:T.disc, del:T.del, total:T.total, coupon:shopCoupon||'', status:'New', payStatus:'pending', utr:'', name:name.slice(0,60), address:addr.slice(0,300), pin:String(f.pin||'').trim().slice(0,10), note:String(f.note||'').trim().slice(0,150), sellerUids };
+  MK.busy = true;
+  const b = FB.db.batch(); b.set(FB.db.collection('shopOrders').doc(id), order); b.set(FB.db.collection('orderPrivate').doc(id), { buyerUid:FB.net.uid, phone, wa });
+  await b.commit(); MK.busy = false;
+  MK.cur = id; try{ localStorage.setItem('dc:mk-cur', id); }catch(e){}
+  MK.mine = [order].concat(MK.mine.filter(o=>o.id!==id));
+  shopCart = []; shopCoupon = ''; cartSave(); shopDone = null; shopLastUpi = null;
+  showToast('Order '+id+' created — now pay in the app'); renderApp();
+  try{ const sc = document.querySelector('.scroll'); if(sc) sc.scrollTop = 0; }catch(e){}
+}
+async function mkSubmitUtr(id){
+  const inp = document.getElementById('mk-utr'), utr = ((inp||{}).value||'').replace(/\s/g,'');
+  if(!/^\d{12}$/.test(utr)){ showToast('UTR / reference number is 12 digits (see your UPI app)'); return; }
+  const o = MK.mine.find(x=>x.id===id); if(!o || o.payStatus!=='pending'){ showToast('This order is not waiting for payment'); return; }
+  try{
+    const b = FB.db.batch(); b.set(FB.db.collection('utrs').doc(utr), { orderId:id, by:FB.net.uid, at:Date.now() }); b.update(FB.db.collection('shopOrders').doc(id), { payStatus:'submitted', utr });
+    await b.commit(); showToast('Thanks — the owner will confirm your payment');
+  }catch(e){ showToast(/permission|insufficient|exists/i.test((e&&e.message)||'') ? 'This UTR number was already used. Check it in your UPI app.' : 'Could not send: '+((e&&e.message)||e)); }
+}
+function mkPayCardHtml(){
+  if(!mkActive()) return '';
+  mkWatch(); const o = MK.mine.find(x=>x.id===MK.cur) || null; if(!o) return '';
+  const cfg = shopCfg(), amt = mkP(o.total), pill = shopStatusPill(o.status||'New');
+  const box = 'margin:14px 16px 0;padding:16px;border-radius:16px;background:rgba(28,92,72,.09);border:1px solid rgba(28,92,72,.2);';
+  const close = `<button onclick="mkCloseCur()" style="border:0;background:none;color:var(--muted);font-size:12px;cursor:pointer;margin-top:8px;">Close</button>`;
+  if(o.payStatus==='pending') return `<div style="${box}"><div style="font-size:11px;font-weight:800;color:var(--muted);">PAY IN APP · ORDER ${mkE(o.id)}</div>
+    <div style="font-size:26px;font-weight:800;color:var(--forest);margin:4px 0;">${mkR(amt)}</div>
+    <div style="font-size:12.5px;line-height:1.7;">Pay exactly this amount to <b>${mkE(cfg.name)}</b> (<span style="user-select:all;">${mkE(cfg.upi)}</span>). Do <b>not</b> pay the seller or anyone else — only this payment is counted.</div>
+    <a class="btn-primary" href="${mkE(mkUpiLink(cfg.upi, cfg.name, amt, 'Order '+o.id))}" style="display:block;text-align:center;text-decoration:none;margin-top:10px;padding:12px;">Open UPI app and pay ${mkR(amt)}</a>
+    <div style="font-size:12px;margin:12px 0 5px;font-weight:700;">After paying, type the 12-digit UTR / reference number:</div>
+    <div style="display:flex;gap:8px;"><input id="mk-utr" inputmode="numeric" maxlength="14" placeholder="e.g. 412345678901" style="flex:1;min-width:0;padding:10px 12px;border:1px solid var(--paper-line);border-radius:10px;background:var(--parchment);color:var(--ink);font-size:14px;"><button class="btn-primary" onclick="mkSubmitUtr('${o.id}')">Submit</button></div>
+    <div style="font-size:11px;color:var(--muted);margin-top:8px;line-height:1.6;">The owner checks this number against the real payment before confirming your order. Fake numbers are rejected.</div>${close}</div>`;
+  if(o.payStatus==='submitted') return `<div style="${box}"><div style="font-size:11px;font-weight:800;color:var(--muted);">ORDER ${mkE(o.id)} · ${mkR(amt)}</div><div style="font-size:14px;font-weight:700;margin-top:6px;">⏳ Payment sent — waiting for the owner to confirm</div><div style="font-size:12px;color:var(--muted);margin-top:4px;">UTR ${mkE(o.utr)}. This screen updates by itself.</div>${close}</div>`;
+  if(o.payStatus==='verified') return `<div style="${box}"><div style="font-size:11px;font-weight:800;color:var(--muted);">ORDER ${mkE(o.id)} · ${mkR(amt)}</div><div style="font-size:14px;font-weight:800;color:var(--forest);margin-top:6px;">✓ Payment received</div><div style="margin-top:6px;">${pill}</div>${o.note?`<div style="font-size:12px;margin-top:6px;">${mkE(o.note)}</div>`:''}${close}</div>`;
+  return `<div style="${box};background:rgba(160,40,40,.08);border-color:rgba(160,40,40,.25);"><div style="font-size:11px;font-weight:800;color:var(--muted);">ORDER ${mkE(o.id)}</div><div style="font-size:14px;font-weight:800;color:var(--ruby);margin-top:6px;">Payment could not be confirmed</div><div style="font-size:12px;margin-top:4px;">${mkE(o.reason||'The owner could not match this payment. If money was cut, contact the owner with your UTR.')}</div>${close}</div>`;
+}
+function mkCloseCur(){ MK.cur = null; try{ localStorage.removeItem('dc:mk-cur'); }catch(e){} renderApp(); }
+function mkMineListHtml(){
+  if(!mkActive() || !MK.mine.length) return '';
+  return `<div class="section-title">Your in-app orders</div><div style="padding:0 16px 14px;">${MK.mine.slice(0,10).map(o=>`<div onclick="MK.cur='${o.id}';renderApp()" style="display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--paper-line);font-size:13px;cursor:pointer;"><span><b>${mkE(o.id)}</b><div style="font-size:11px;color:var(--muted);">${mkR(mkP(o.total))} · ${({pending:'waiting for payment',submitted:'checking payment',verified:'paid',rejected:'payment failed'})[o.payStatus]||''}</div></span><span>${shopStatusPill(o.status||'New')}</span></div>`).join('')}</div>`;
+}
+/* cart screen: show payment card, hide cash-on-delivery, rename the button */
+const __mkScreenCart = screenCart;
+screenCart = function(){
+  let h = __mkScreenCart(); if(!mkActive()) return h;
+  mkWatch();
+  h = h.replace('Place order on WhatsApp', 'Place order and pay in app').replace(/Your order is sent to the seller as a WhatsApp message\. The seller confirms the price, delivery and payment with you there\./, 'You pay once, inside this app, to the shop owner. The seller is paid by the owner after delivery. Never pay a seller directly.');
+  return h.replace('<div class="scroll">', '<div class="scroll">' + mkPayCardHtml()).replace(/(<div class="section-title">Track your order<\/div>)/, mkMineListHtml() + '$1');
+};
+const __mkShopCfg = shopCfg;
+shopCfg = function(){ const c = __mkShopCfg(); try{ if(mkActive()){ c.cod = false; } }catch(e){} return c; };
+const __mkScreenShop = screenShop;
+screenShop = function(){
+  let h = __mkScreenShop(); try{ if(mkActive()) h = h.replace(/(<div id="shop-grid")/, `<div style="text-align:center;margin:8px 0 2px;"><button onclick="openScreen('seller')" style="border:0;background:none;color:var(--emerald);font-size:12px;font-weight:800;cursor:pointer;text-decoration:underline;">Sell on this app / Seller panel</button></div>$1`); }catch(e){} return h;
+};
+/* ---------- seller panel ---------- */
+function screenSeller(){
+  mkWatch();
+  const back = `<div class="topbar"><button class="iconbtn" onclick="openScreen('shop')">${icon('chevronLeft',22)}</button><h1>Seller panel</h1><div style="width:22px;"></div></div>`;
+  const wrap = body => `${back}<div class="scroll"><div style="padding:14px 16px 30px;">${body}</div></div>`;
+  const inp = 'width:100%;padding:10px 12px;border:1px solid var(--paper-line);border-radius:10px;background:var(--parchment);color:var(--ink);font-family:inherit;font-size:14px;margin-top:6px;';
+  if(!mkActive()) return wrap(`<div style="font-size:13.5px;line-height:1.7;color:var(--muted);">The seller system is not switched on yet. The owner turns it on in Admin → Shop → Payments.</div>`);
+  const p = MK.myProf, r = MK.myReq, f = MK.sf;
+  const form = (title)=>`<div style="font-weight:800;color:var(--forest);">${title}</div><input placeholder="Your / shop name" value="${mkE(f.name||(r&&r.name)||'')}" oninput="MK.sf.name=this.value" style="${inp}"><input placeholder="Your UPI id (e.g. name@okaxis)" value="${mkE(f.upi||(r&&r.upi)||'')}" oninput="MK.sf.upi=this.value" style="${inp}"><div style="font-size:11.5px;color:var(--muted);margin:6px 0 10px;line-height:1.6;">The owner pays your earnings to this UPI id. It is seen only by the owner and you. A new UPI id needs the owner's approval.</div><button class="btn-primary" style="width:100%;padding:12px;" onclick="mkSellerRequest()">Send request to owner</button>`;
+  if(!p){
+    if(r) return wrap(`<div style="padding:16px;border-radius:14px;background:rgba(28,92,72,.09);line-height:1.7;font-size:13.5px;"><b>Request sent.</b><br>Tell the owner this code so they know it is you:<div style="font-size:30px;font-weight:800;letter-spacing:6px;color:var(--forest);margin:8px 0;">${mkE(r.code)}</div>This page updates by itself when the owner approves.<br><button class="btn-ghost" style="margin-top:10px;" onclick="mkCancelReq()">Cancel request</button></div>`);
+    return wrap(`<div style="font-size:13px;line-height:1.7;margin-bottom:14px;">Sell your products here. Customers pay the shop owner inside this app; after delivery the owner sends you your share (price minus the agreed commission) on your UPI id.</div>${form('Become a seller')}`);
+  }
+  const mine = MK.orders.filter(o=>o.payStatus==='verified' && o.split && o.split[p.id]);
+  const earned = mkEarned(p.id), paid = mkPaid(p.id), pend = mkPending(p.id), due = Math.max(0, earned - paid);
+  const stat = (n,l)=>`<div style="flex:1;min-width:92px;padding:11px 8px;border:1px solid var(--paper-line);border-radius:12px;background:var(--parchment);text-align:center;"><div style="font-size:16px;font-weight:800;color:var(--forest);">${n}</div><div style="font-size:10.5px;color:var(--muted);">${l}</div></div>`;
+  const orders = mine.map(o=>{ const s = o.split[p.id], opts = ['Confirmed','Packed','Shipped','Delivered'];
+    return `<div style="padding:11px 0;border-bottom:1px solid var(--paper-line);font-size:13px;line-height:1.6;"><div style="display:flex;justify-content:space-between;gap:8px;"><b>${mkE(o.id)}</b>${shopStatusPill(o.status||'Confirmed')}</div>
+      <div style="color:var(--muted);font-size:12px;">${(o.items||[]).filter(i=>{ const q = shopFind(i.pid); return q && mkSellerOf(q)===p.id; }).map(i=>mkE(i.name)+(i.size?' ('+mkE(i.size)+')':'')+' x'+i.qty).join(', ')}</div>
+      <div style="font-size:12px;margin-top:2px;">Ship to: <b>${mkE(o.name)}</b>, ${mkE(o.address)} ${mkE(o.pin)}</div>
+      <div style="font-size:12px;margin-top:2px;">Sale ${mkR(s.gross)} · commission ${s.pct}% (${mkR(s.fee)}) · <b>you get ${mkR(s.net)}</b></div>
+      <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">${opts.map(x=>`<button onclick="mkSellerStatus('${o.id}','${x}')" ${o.status===x?'disabled':''} class="btn-ghost" style="padding:6px 10px;font-size:11.5px;">${x}</button>`).join('')}</div></div>`; }).join('');
+  const pays = MK.pays.map(x=>`<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--paper-line);font-size:12.5px;"><span>${new Date(x.at).toLocaleDateString('en-IN')} · UTR ${mkE(x.utr)}</span><b>${mkR(x.amount)}</b></div>`).join('');
+  return wrap(`<div style="font-weight:800;color:var(--forest);font-size:16px;">${mkE(p.name)}</div><div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Commission ${mkE(p.pct)}% · payout UPI ${mkE(p.upi)} · paid ${mkHold()==='delivered'?'after delivery':'after the customer pays'}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">${stat(mkR(due),'To receive now')}${stat(mkR(pend),'After delivery')}${stat(mkR(paid),'Already paid')}</div>
+    <div class="section-title" style="padding-left:0;">Paid orders for you</div>${orders || '<div style="font-size:13px;color:var(--muted);">No paid orders yet.</div>'}
+    <div class="section-title" style="padding-left:0;">Payments to you</div>${pays || '<div style="font-size:13px;color:var(--muted);">Nothing paid out yet.</div>'}
+    <div style="margin-top:18px;padding-top:12px;border-top:1px solid var(--paper-line);">${r ? `<div style="font-size:12.5px;line-height:1.7;">UPI change request waiting. Code: <b>${mkE(r.code)}</b> <button class="btn-ghost" onclick="mkCancelReq()">Cancel</button></div>` : `<details><summary style="cursor:pointer;font-size:12.5px;font-weight:700;">Change my UPI id</summary><div style="margin-top:8px;">${form('New UPI id')}</div></details>`}</div>`);
+}
+async function mkSellerRequest(){
+  const f = MK.sf, name = String(f.name||'').trim(), upi = String(f.upi||'').trim();
+  if(name.length<2){ showToast('Enter your name'); return; } if(!mkUpiOk(upi)){ showToast('Enter a valid UPI id like name@okaxis'); return; }
+  const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+  try{ await FB.db.collection('sellerReq').doc(FB.net.uid).set({ name:name.slice(0,40), upi:upi.slice(0,60), code, at:Date.now() }); MK.sf = { name:'', upi:'' }; showToast('Request sent to the owner'); }catch(e){ showToast('Could not send: '+((e&&e.message)||e)); }
+}
+async function mkCancelReq(){ try{ await FB.db.collection('sellerReq').doc(FB.net.uid).delete(); MK.myReq = null; renderApp(); }catch(e){} }
+async function mkSellerStatus(id, s){ try{ await FB.db.collection('shopOrders').doc(id).update({ status:s }); showToast('Marked '+s); }catch(e){ showToast('Could not update: '+((e&&e.message)||e)); } }
+/* ---------- owner: Payments tab inside the Shop panel ---------- */
+(function(){ if(!SHOP_NAV.some(n=>n.id==='market')) SHOP_NAV.push({ id:'market', label:'Payments', ic:'send' }); })();
+const __mkShopSec = shopSecHtml;
+shopSecHtml = function(){ return shopSec==='market' ? mkAdminHtml() : __mkShopSec(); };
+const __mkSetShopSection = setShopSection;
+setShopSection = function(id){ if(id==='market') mkWatch(); return __mkSetShopSection(id); };
+function mkTab(t){ MK.tab = t; renderShopView(); }
+function mkAdminHtml(){
+  mkWatch();
+  if(!FB.on) return `<div class="admin-header"><h2>Payments</h2></div><div style="font-size:13.5px;line-height:1.7;max-width:560px;">Seller payments need Firebase (Admin → Firebase). Connect Firebase first, then come back here.</div>`;
+  const c = shopCfg(), T = [['pay','Verify payments'],['orders','Orders'],['sellers','Sellers'],['assign','Products → seller'],['out','Payouts'],['set','Settings']];
+  const subm = MK.orders.filter(o=>o.payStatus==='submitted').length, badge = (id)=> id==='pay' && subm ? ` (${subm})` : id==='sellers' && MK.reqs.length ? ` (${MK.reqs.length})` : '';
+  const tabs = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${T.map(t=>`<button class="${MK.tab===t[0]?'btn-primary':'btn-ghost'}" style="padding:7px 12px;font-size:12px;" onclick="mkTab('${t[0]}')">${t[1]}${badge(t[0])}</button>`).join('')}</div>`;
+  const body = { pay:mkPayHtml, orders:mkOrdersHtml, sellers:mkSellersHtml, assign:mkAssignHtml, out:mkOutHtml, set:mkSetHtml }[MK.tab]();
+  return `<div class="admin-header"><h2>Payments and sellers</h2></div>${mkActive() ? '' : `<div style="padding:10px 12px;border-radius:10px;background:rgba(160,40,40,.08);color:var(--ruby);font-size:12.5px;margin-bottom:12px;line-height:1.6;">In-app payment is OFF. Open Settings, add your UPI id and switch it on.</div>`}${tabs}${body}`;
+}
+function mkPayHtml(){
+  const L = MK.orders.filter(o=>o.payStatus==='submitted'), A = MK.orders.filter(o=>o.payStatus==='pending').length;
+  const rows = L.map(o=>{ const re = mkRecompute(o), bad = re!==mkP(o.sub), sp = mkSplit(o);
+    return `<div style="padding:12px;border:1px solid var(--paper-line);border-radius:12px;margin-bottom:10px;font-size:13px;line-height:1.7;"><div style="display:flex;justify-content:space-between;"><b>${mkE(o.id)}</b><b>${mkR(mkP(o.total))}</b></div>
+      <div style="color:var(--muted);font-size:12px;">${mkE(o.name)} · ${new Date(o.at).toLocaleString('en-IN')}</div><div style="font-size:12.5px;">UTR: <b style="user-select:all;">${mkE(o.utr)}</b> — look for exactly ${mkR(mkP(o.total))} with this UTR in your UPI app / bank statement.</div>
+      ${bad?`<div style="color:var(--ruby);font-weight:700;font-size:12px;">⚠ Prices in this order do not match today's prices (${mkR(mkP(o.sub))} vs ${mkR(re===Infinity?0:re)}). Possible tampering — do not confirm.</div>`:''}
+      <div style="font-size:12px;color:var(--muted);">${(o.items||[]).map(i=>mkE(i.name)+' x'+i.qty).join(', ')}</div>
+      <div style="font-size:12px;">Split: ${sp.sellerUids.map(u=>mkE(MK.sellers[u].name)+' gets '+mkR(sp.split[u].net)+' (you keep '+mkR(sp.split[u].fee)+')').join('; ') || 'all yours (your own products)'}</div>
+      <div style="display:flex;gap:8px;margin-top:8px;"><button class="btn-primary" onclick="mkVerify('${o.id}')">I received it — confirm</button><button class="btn-ghost" onclick="mkReject('${o.id}')">Not received — reject</button></div></div>`; }).join('');
+  return `<div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;line-height:1.6;">Customers type the UTR after paying your UPI. The app cannot see your bank, so check each one in your UPI app, then confirm. ${A?A+' order(s) are still waiting for the customer to pay.':''}</div>${rows || '<div style="font-size:13px;color:var(--muted);">Nothing to verify.</div>'}`;
+}
+async function mkVerify(id){
+  const o = MK.orders.find(x=>x.id===id); if(!o || o.payStatus!=='submitted') return;
+  const re = mkRecompute(o); if(re!==mkP(o.sub)){ showToast('Prices do not match. Reject this order.'); return; }
+  if(!confirm('Did ' + mkR(mkP(o.total)) + ' arrive in your UPI account with UTR ' + o.utr + '?')) return;
+  const sp = mkSplit(o);
+  try{ await FB.db.collection('shopOrders').doc(id).update({ payStatus:'verified', status:'Confirmed', split:sp.split, sellerUids:sp.sellerUids, verifiedAt:Date.now() }); await mkAudit('verify', id, o.utr+' '+mkR(mkP(o.total))); showToast('Payment confirmed. Split saved.'); }catch(e){ showToast('Failed: '+((e&&e.message)||e)); }
+}
+async function mkReject(id){
+  const why = prompt('Reason for the customer (e.g. money not received):', 'Payment not received'); if(why===null) return;
+  try{ await FB.db.collection('shopOrders').doc(id).update({ payStatus:'rejected', status:'Cancelled', reason:String(why).slice(0,120) }); await mkAudit('reject', id, why); }catch(e){ showToast('Failed: '+((e&&e.message)||e)); }
+}
+function mkOrdersHtml(){
+  const rows = MK.orders.map(o=>`<tr><td><b>${mkE(o.id)}</b><div style="font-size:11px;color:var(--muted);">${mkE(o.name)} · ${mkR(mkP(o.total))}</div></td><td>${({pending:'unpaid',submitted:'checking',verified:'paid',rejected:'rejected'})[o.payStatus]||''}</td><td>${o.payStatus==='verified'?`<select onchange="mkSetStatus('${o.id}',this.value)">${['Confirmed','Packed','Shipped','Delivered','Cancelled'].map(s=>`<option ${o.status===s?'selected':''}>${s}</option>`).join('')}</select>`:mkE(o.status)}</td><td>${o.payStatus==='verified'?`<button onclick="mkCall('${o.id}')" class="btn-ghost" style="padding:5px 9px;font-size:11.5px;">Customer phone</button>`:''}</td></tr>`).join('');
+  return `<table class="admin-table"><tr><th>Order</th><th>Payment</th><th>Status</th><th></th></tr>${rows || '<tr><td colspan="4" style="color:var(--muted);">No in-app orders yet.</td></tr>'}</table><div style="font-size:11.5px;color:var(--muted);margin-top:8px;line-height:1.6;">Cancelled orders are taken out of the seller's earnings. Customer phone numbers are visible only to you, never to sellers.</div>`;
+}
+async function mkSetStatus(id, s){ try{ await FB.db.collection('shopOrders').doc(id).update({ status:s }); await mkAudit('status', id, s); }catch(e){ showToast('Failed: '+((e&&e.message)||e)); } }
+async function mkCall(id){ try{ const sn = await FB.db.collection('orderPrivate').doc(id).get(); const d = sn.data()||{}; alert('Phone: '+(d.phone||'-')+'\nWhatsApp: '+(d.wa||'-')); }catch(e){ showToast('Could not read: '+((e&&e.message)||e)); } }
+function mkSellersHtml(){
+  const reqs = MK.reqs.map(r=>{ const ex = MK.sellers[r.id]; return `<div style="padding:12px;border:1px solid var(--paper-line);border-radius:12px;margin-bottom:10px;font-size:13px;line-height:1.7;"><b>${mkE(r.name)}</b> ${ex?'<span style="color:#B8860B;font-size:11px;font-weight:800;">UPI CHANGE</span>':''}<div>UPI: <b>${mkE(r.upi)}</b>${ex?` <span style="color:var(--muted);">(old: ${mkE(ex.upi)})</span>`:''}</div><div>Code the seller must tell you: <b>${mkE(r.code)}</b></div>
+    ${ex?'':`<div style="margin:6px 0;">Your commission % for this seller: <input id="mk-pct-${r.id}" type="number" min="0" max="90" step="0.5" value="${mkDefPct()}" style="width:80px;"></div>`}<div style="display:flex;gap:8px;"><button class="btn-primary" onclick="mkApprove('${r.id}')">Approve</button><button class="btn-ghost" onclick="mkDecline('${r.id}')">Decline</button></div></div>`; }).join('');
+  const sel = Object.keys(MK.sellers).map(id=>{ const s = MK.sellers[id]; return `<tr><td><b>${mkE(s.name)}</b><div style="font-size:11px;color:var(--muted);">${mkE(s.upi)}</div></td><td><input id="mk-p-${id}" type="number" min="0" max="90" step="0.5" value="${mkE(s.pct)}" style="width:70px;"> %</td><td><button class="btn-ghost" style="padding:5px 9px;font-size:11.5px;" onclick="mkSavePct('${id}')">Save</button> <button class="btn-ghost" style="padding:5px 9px;font-size:11.5px;" onclick="mkToggle('${id}')">${s.active===false?'Activate':'Stop'}</button></td></tr>`; }).join('');
+  return `<div class="section-title" style="padding-left:0;">Requests</div>${reqs || '<div style="font-size:13px;color:var(--muted);margin-bottom:10px;">No requests.</div>'}<div class="section-title" style="padding-left:0;">Your sellers</div><table class="admin-table"><tr><th>Seller</th><th>Your commission</th><th></th></tr>${sel || '<tr><td colspan="3" style="color:var(--muted);">No sellers yet. Ask a seller to open Shop → Seller panel.</td></tr>'}</table><div style="font-size:11.5px;color:var(--muted);margin-top:8px;line-height:1.6;">Commission is your share of each sale (after any coupon). Changing it affects only new confirmations, not old orders.</div>`;
+}
+async function mkApprove(uid){
+  const r = MK.reqs.find(x=>x.id===uid); if(!r) return; if(!mkUpiOk(r.upi)){ showToast('This UPI id looks wrong'); return; }
+  const ex = MK.sellers[uid], pctEl = document.getElementById('mk-pct-'+uid), pct = ex ? ex.pct : Math.min(90, Math.max(0, Number(pctEl ? pctEl.value : mkDefPct())));
+  if(!confirm('Approve '+r.name+' ('+r.upi+') with '+pct+'% commission? Check the code '+r.code+' with the seller first.')) return;
+  try{ const b = FB.db.batch(); b.set(FB.db.collection('sellers').doc(uid), { name:r.name, upi:r.upi, pct, active:true, at:Date.now() }); b.delete(FB.db.collection('sellerReq').doc(uid)); await b.commit(); await mkAudit('seller-approve', uid, r.upi+' '+pct+'%'); showToast('Seller approved'); }catch(e){ showToast('Failed: '+((e&&e.message)||e)); }
+}
+async function mkDecline(uid){ try{ await FB.db.collection('sellerReq').doc(uid).delete(); }catch(e){} }
+async function mkSavePct(uid){ const v = Number((document.getElementById('mk-p-'+uid)||{}).value); if(!isFinite(v)||v<0||v>90){ showToast('Commission must be 0 to 90'); return; } try{ await FB.db.collection('sellers').doc(uid).update({ pct:v }); await mkAudit('pct', uid, v); showToast('Saved'); }catch(e){ showToast('Failed: '+((e&&e.message)||e)); } }
+async function mkToggle(uid){ const s = MK.sellers[uid]; if(!s) return; try{ await FB.db.collection('sellers').doc(uid).update({ active: s.active===false }); await mkAudit('toggle', uid, ''); }catch(e){} }
+function mkAssignHtml(){
+  const ids = Object.keys(MK.sellers), cs = (DATA.shop && DATA.shop.catSeller) || {}, cp = (DATA.shop && DATA.shop.catPct) || {}, cats = shopCats();
+  const opts = (v, blank)=>`<option value="">${blank}</option>` + ids.map(id=>`<option value="${id}" ${v===id?'selected':''}>${mkE(MK.sellers[id].name)} (${mkE(MK.sellers[id].pct)}%)</option>`).join('');
+  const pin = (val, fn, ph)=>`<input type="number" min="0" max="90" step="0.5" value="${mkE(val===undefined?'':val)}" placeholder="${ph}" onchange="${fn}" style="width:74px;"> %`;
+  return `<div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;line-height:1.6;">Choose who sells what and YOUR commission. Order of priority: product % \u2192 category % \u2192 the seller's own % (Sellers tab). Leave % empty to use the next level. A product with no seller is yours (100%).</div>
+   <div class="section-title" style="padding-left:0;">By category</div><table class="admin-table"><tr><th>Category</th><th>Seller</th><th>Commission</th></tr>${cats.map(c=>`<tr><td>${mkE(c)}</td><td><select onchange="mkSetCat(this.dataset.c,this.value)" data-c="${mkE(c)}">${opts(cs[c]||'','Owner (me)')}</select></td><td>${pin(cp[c], "mkSetCatPct(this.dataset.c,this.value)\" data-c=\""+mkE(c), 'default')}</td></tr>`).join('') || '<tr><td colspan="3" style="color:var(--muted);">No categories.</td></tr>'}</table>
+   <div class="section-title" style="padding-left:0;">Single product (overrides the category)</div><table class="admin-table"><tr><th>Product</th><th>Seller</th><th>Commission</th></tr>${(DATA.products||[]).map(p=>`<tr><td>${mkE(p.name)}<div style="font-size:11px;color:var(--muted);">${mkE(p.cat||'')} \u00B7 ${mkR(mkP(p.price))}</div></td><td><select onchange="mkSetProd('${p.id}',this.value)">${opts(p.sellerUid||'','Same as category')}</select></td><td>${pin(p.mkPct, "mkSetProdPct('"+p.id+"',this.value)", 'default')}</td></tr>`).join('')}</table>`;
+}
+function mkSetCatPct(c, v){ DATA.shop = DATA.shop || {}; DATA.shop.catPct = DATA.shop.catPct || {}; v = String(v).trim(); if(v===''){ delete DATA.shop.catPct[c]; } else { const n = Number(v); if(!isFinite(n)||n<0||n>90){ showToast('Commission must be 0 to 90'); return; } DATA.shop.catPct[c] = n; } persistData(); showToast('Saved'); }
+function mkSetProdPct(pid, v){ const p = shopFind(pid); if(!p) return; v = String(v).trim(); if(v===''){ delete p.mkPct; } else { const n = Number(v); if(!isFinite(n)||n<0||n>90){ showToast('Commission must be 0 to 90'); return; } p.mkPct = n; } persistData(); showToast('Saved'); }
+function mkSetCat(c, id){ DATA.shop = DATA.shop || {}; DATA.shop.catSeller = DATA.shop.catSeller || {}; if(id) DATA.shop.catSeller[c] = id; else delete DATA.shop.catSeller[c]; persistData(); showToast('Saved'); }
+function mkSetProd(pid, id){ const p = shopFind(pid); if(!p) return; if(id) p.sellerUid = id; else delete p.sellerUid; persistData(); showToast('Saved'); }
+function mkOutHtml(){
+  const ids = Object.keys(MK.sellers), recv = MK.orders.filter(o=>o.payStatus==='verified' && o.status!=='Cancelled').reduce((n,o)=>n+mkP(o.total),0);
+  let owe = 0; const rows = ids.map(id=>{ const s = MK.sellers[id], earned = mkEarned(id), paid = mkPaid(id), due = Math.max(0, earned-paid), pend = mkPending(id); owe += Math.max(0, mkEarned(id)+pend-paid);
+    return `<div style="padding:12px;border:1px solid var(--paper-line);border-radius:12px;margin-bottom:10px;font-size:13px;line-height:1.7;"><b>${mkE(s.name)}</b> <span style="color:var(--muted);font-size:12px;">${mkE(s.upi)}</span>
+      <div style="font-size:12px;">Earned and ready ${mkR(earned)} · already paid ${mkR(paid)} · waiting for delivery ${mkR(pend)}</div><div style="font-size:16px;font-weight:800;color:var(--forest);">Pay now: ${mkR(due)}</div>
+      ${due>0?`<div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;"><a class="btn-primary" style="text-decoration:none;" href="${mkE(mkUpiLink(s.upi, s.name, due, 'Payout '+s.name))}">1. Open UPI app and pay ${mkR(due)}</a><button class="btn-ghost" onclick="mkRecordPay('${id}')">2. I paid — save UTR</button></div>`:''}</div>`; }).join('');
+  const hist = MK.pays.slice(0,15).map(x=>`<tr><td>${new Date(x.at).toLocaleDateString('en-IN')}</td><td>${mkE((MK.sellers[x.sellerUid]||{}).name||x.sellerUid)}</td><td>${mkR(x.amount)}</td><td>${mkE(x.utr)}</td></tr>`).join('');
+  return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;"><div style="flex:1;min-width:130px;padding:12px;border:1px solid var(--paper-line);border-radius:12px;"><div style="font-size:11px;color:var(--muted);">Received from customers</div><b style="font-size:18px;">${mkR(recv)}</b></div><div style="flex:1;min-width:130px;padding:12px;border:1px solid var(--paper-line);border-radius:12px;"><div style="font-size:11px;color:var(--muted);">You owe sellers (unpaid)</div><b style="font-size:18px;">${mkR(owe)}</b></div><div style="flex:1;min-width:130px;padding:12px;border:1px solid var(--paper-line);border-radius:12px;"><div style="font-size:11px;color:var(--muted);">Your share so far</div><b style="font-size:18px;">${mkR(recv - MK.orders.filter(o=>o.payStatus==='verified' && o.status!=='Cancelled').reduce((n,o)=>n+Object.keys(o.split||{}).reduce((m,u)=>m+o.split[u].net,0),0))}</b></div></div>
+   ${rows || '<div style="font-size:13px;color:var(--muted);">No sellers yet.</div>'}<div class="section-title" style="padding-left:0;">Payout history</div><table class="admin-table"><tr><th>Date</th><th>Seller</th><th>Amount</th><th>UTR</th></tr>${hist || '<tr><td colspan="4" style="color:var(--muted);">None yet.</td></tr>'}</table>`;
+}
+async function mkRecordPay(uid){
+  const s = MK.sellers[uid], due = Math.max(0, mkEarned(uid)-mkPaid(uid)); if(!s || due<=0) return;
+  const utr = (prompt('UTR / reference number of your payment to '+s.name+' ('+mkR(due)+'):','')||'').replace(/\s/g,''); if(!utr) return;
+  if(!/^\d{12}$/.test(utr)){ showToast('UTR is 12 digits'); return; }
+  if(MK.pays.some(x=>x.utr===utr)){ showToast('This UTR is already saved'); return; }
+  try{ await FB.db.collection('payouts').doc(mkNew('P')).set({ sellerUid:uid, amount:due, utr, at:Date.now(), by:FB.net.uid }); await mkAudit('payout', uid, utr+' '+mkR(due)); showToast('Payout saved'); }catch(e){ showToast('Failed: '+((e&&e.message)||e)); }
+}
+function mkSetHtml(){
+  const c = DATA.shop || {}, inp = 'padding:9px 11px;border:1px solid var(--paper-line);border-radius:10px;background:var(--parchment);color:var(--ink);font-size:14px;width:100%;max-width:320px;';
+  return `<div style="max-width:520px;display:grid;gap:12px;font-size:13px;">
+   <label style="display:flex;gap:8px;align-items:center;"><input id="mk-on" type="checkbox" ${c.market?'checked':''}> <b>Switch ON in-app payment and sellers</b></label>
+   <div><div style="font-weight:700;margin-bottom:4px;">Your (owner) UPI id — all customer money comes here</div><input id="mk-upi" value="${mkE(c.upi||'')}" placeholder="yourname@okaxis" style="${inp}"></div>
+   <div><div style="font-weight:700;margin-bottom:4px;">Default commission for new sellers (%)</div><input id="mk-pct" type="number" min="0" max="90" step="0.5" value="${mkDefPct()}" style="${inp}"></div>
+   <div><div style="font-weight:700;margin-bottom:4px;">Pay sellers</div><select id="mk-hold" style="${inp}"><option value="delivered" ${mkHold()==='delivered'?'selected':''}>Only after the order is Delivered (safer)</option><option value="paid" ${mkHold()==='paid'?'selected':''}>As soon as the customer's payment is confirmed</option></select></div>
+   <button class="btn-primary" style="max-width:200px;" onclick="mkSaveSet()">Save</button>
+   <div style="font-size:11.5px;color:var(--muted);line-height:1.7;">How it works: the customer pays only your UPI id. You confirm the payment (UTR). The app splits it: seller's share = price minus your commission %; delivery charge stays with you. You send the seller's share from the Payouts tab. UPI has no automatic split, so the last step is one tap in your UPI app. Cash on delivery is switched off while this is ON, so a seller cannot take money separately.</div></div>`;
+}
+function mkSaveSet(){
+  const on = document.getElementById('mk-on').checked, upi = document.getElementById('mk-upi').value.trim(), pct = Number(document.getElementById('mk-pct').value), hold = document.getElementById('mk-hold').value;
+  if(on && !mkUpiOk(upi)){ showToast('Enter a valid UPI id like name@okaxis'); return; } if(!isFinite(pct)||pct<0||pct>90){ showToast('Commission must be 0 to 90'); return; }
+  DATA.shop = DATA.shop || {}; DATA.shop.market = on; DATA.shop.upi = upi; DATA.shop.mkPct = pct; DATA.shop.mkHold = hold; persistData(); mkAudit('settings', '', (on?'on ':'off ')+upi+' '+pct+'% '+hold); showToast('Saved'); renderShopView();
+}
+
+[
+ ['Place order and pay in app','ऑर्डर करें और ऐप में पैसे दें','آرڈر کریں اور ایپ میں ادائیگی کریں'],
+ ['Your in-app orders','ऐप में आपके ऑर्डर','ایپ میں آپ کے آرڈر'],
+ ['Seller panel','सेलर पैनल','سیلر پینل'],
+ ['Sell on this app / Seller panel','इस ऐप पर बेचें / सेलर पैनल','اس ایپ پر بیچیں / سیلر پینل'],
+ ['Become a seller','सेलर बनें','سیلر بنیں'],
+ ['Send request to owner','मालिक को अनुरोध भेजें','مالک کو درخواست بھیجیں'],
+ ['Payment received','पैसे मिल गए','ادائیگی مل گئی'],
+ ['Paid orders for you','आपके पेड ऑर्डर','آپ کے ادا شدہ آرڈر'],
+ ['Payments to you','आपको दिए गए पैसे','آپ کو ادا کی گئی رقم'],
+ ['To receive now','अभी मिलने वाले','ابھی ملنے والے'],
+ ['After delivery','डिलीवरी के बाद','ڈیلیوری کے بعد'],
+ ['Already paid','पहले ही दिए','پہلے ادا شدہ']
+].forEach(r=>{ if(!Object.prototype.hasOwnProperty.call(I18N, r[0])) I18N[r[0]] = { hi:r[1], ur:r[2] }; });
+
+/* USERS: admin sees everyone who opened the app (Firebase), can block / unblock / delete. Blocked phones are locked out in the app AND by Firestore rules. */
+const UM = { members:[], blocks:{}, q:'', unsubs:[], key:'', mineBlocked:false, reg:0 };
+const umE = s => escapeHtml(String(s==null?'':s));
+function umAdmin(){ try{ return !!(FB.on && staffAllowed('admin') && FB.staff && (FB.staff.role||'admin')==='admin'); }catch(e){ return false; } }
+function umName(){ try{ return String(p2pLs('dc:p2p-name')||'').trim().slice(0,40); }catch(e){ return ''; } }
+function umDev(){ const u = navigator.userAgent||''; return (/Android/i.test(u)?'Android':/iPhone|iPad/i.test(u)?'iPhone':/Windows/i.test(u)?'Windows':/Mac/i.test(u)?'Mac':'Phone').slice(0,20); }
+function umRefresh(){ try{ if(typeof adminSection!=='undefined' && adminSection==='users' && document.activeElement && document.activeElement.id!=='um-q') renderAdmin(); }catch(e){} }
+function umLock(on){
+  UM.mineBlocked = on; let el = document.getElementById('um-lock');
+  if(!on){ if(el) el.remove(); return; }
+  if(!el){ el = document.createElement('div'); el.id = 'um-lock'; el.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#0B231D;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px;font-family:inherit;'; document.body.appendChild(el); }
+  el.innerHTML = '<div><div style="font-size:42px;">⛔</div><h2 style="margin:10px 0;">Access blocked</h2><div style="font-size:14px;line-height:1.7;opacity:.85;">The admin has blocked this device. If this is a mistake, please contact the app owner.</div></div>';
+}
+function umWatch(){
+  if(!(FB.on && FB.db && FB.net && FB.net.uid)) return;
+  const adm = umAdmin(), key = FB.net.uid + (adm?':A':''); if(UM.key===key) return;
+  UM.unsubs.forEach(f=>{ try{ f(); }catch(e){} }); UM.unsubs = []; UM.key = key;
+  const on = (q, fn)=>{ try{ UM.unsubs.push(q.onSnapshot(fn, ()=>{})); }catch(e){} };
+  if(adm){
+    on(FB.db.collection('members'), qs=>{ UM.members = qs.docs.map(d=>Object.assign({ id:d.id }, d.data())); umRefresh(); });
+    on(FB.db.collection('blocks'), qs=>{ UM.blocks = {}; qs.docs.forEach(d=>{ UM.blocks[d.id] = d.data(); }); umRefresh(); });
+  } else {
+    on(FB.db.collection('blocks').doc(FB.net.uid), sn=>{ umLock(!!sn.exists); });
+  }
+}
+async function umRegister(){
+  if(!(FB.on && FB.db && FB.net && FB.net.uid) || UM.mineBlocked) return;
+  const now = Date.now(); if(now - UM.reg < 60000) return; UM.reg = now;
+  try{
+    const ref = FB.db.collection('members').doc(FB.net.uid), sn = await ref.get(), d = (sn && sn.exists) ? sn.data() : null;
+    await ref.set({ name:umName(), joined:(d && d.joined) || now, last:now, dev:umDev() });
+  }catch(e){}
+}
+setInterval(()=>{ try{ umWatch(); umRegister(); }catch(e){} }, 8000);
+setTimeout(()=>{ try{ umWatch(); umRegister(); }catch(e){} }, 3500);
+function umAgo(t){ if(!t) return '—'; const m = Math.floor((Date.now()-t)/60000); return m<2 ? 'now' : m<60 ? m+' min ago' : m<1440 ? Math.floor(m/60)+' h ago' : Math.floor(m/1440)+' d ago'; }
+const __umAdminUsers = adminUsers;
+adminUsers = function(){
+  if(!FB.on) return __umAdminUsers();
+  umWatch();
+  const adm = (FB.net && FB.net._admin) || {}, isMaster = id => id===adm.uid || (adm.devices||[]).indexOf(id)>=0;
+  const q = UM.q.trim().toLowerCase(), sellers = (typeof MK!=='undefined') ? MK.sellers : {};
+  const L = UM.members.slice().sort((a,b)=>(b.last||0)-(a.last||0)).filter(m=>!q || (m.name||'').toLowerCase().includes(q) || m.id.toLowerCase().includes(q));
+  const nb = Object.keys(UM.blocks).length;
+  const rows = L.map(m=>{ const bl = !!UM.blocks[m.id], me = isMaster(m.id);
+    return `<tr><td><b>${umE(m.name||'(no name)')}</b>${me?' <span style="font-size:10px;color:var(--emerald);font-weight:800;">ADMIN</span>':''}${sellers[m.id]?' <span style="font-size:10px;color:#B8860B;font-weight:800;">SELLER</span>':''}${bl?' <span style="font-size:10px;color:var(--ruby);font-weight:800;">BLOCKED</span>':''}<div style="font-size:10.5px;color:var(--muted);">${umE(m.id.slice(0,8))}… · ${umE(m.dev||'')}</div></td><td style="font-size:12px;">${m.joined?new Date(m.joined).toLocaleDateString('en-IN'):'—'}</td><td style="font-size:12px;">${umAgo(m.last)}</td><td>${me?'':`<div class="row-actions"><button class="btn-ghost" style="padding:5px 9px;font-size:11.5px;" onclick="${bl?'umUnblock':'umBlock'}('${m.id}')">${bl?'Unblock':'Block'}</button><button onclick="umDelete('${m.id}')" aria-label="Delete">${icon('trash',15)}</button></div>`}</td></tr>`; }).join('');
+  return `<div class="admin-header"><h2>Users</h2></div>
+  <div style="font-size:12px;color:var(--muted);margin-bottom:12px;max-width:600px;line-height:1.6;">Everyone who has opened the app (${UM.members.length}), blocked: ${nb}. <b>Block</b> locks that phone out of chat, questions, orders and everything else that writes data. <b>Delete</b> removes the person’s record, chat messages and questions (and can block them too). A person only appears here after opening the new version of the app once.</div>
+  <input id="um-q" placeholder="Search name or id" value="${umE(UM.q)}" oninput="UM.q=this.value;umSearch()" style="padding:9px 12px;border:1px solid var(--paper-line);border-radius:10px;background:var(--parchment);color:var(--ink);width:100%;max-width:340px;margin-bottom:12px;">
+  <div id="um-list"><table class="admin-table"><tr><th>User</th><th>Joined</th><th>Last seen</th><th></th></tr>${rows || '<tr><td colspan="4" style="color:var(--muted);">No users yet.</td></tr>'}</table></div>
+  ${DATA.users && DATA.users.length ? `<div class="section-title" style="padding-left:0;margin-top:20px;">Accounts made on this phone (local)</div>${__umAdminUsers().replace(/<div class="admin-header">[\s\S]*?<\/div>\s*<div style="font-size:12px[\s\S]*?<\/div>/,'')}` : ''}`;
+};
+function umSearch(){ const el = document.getElementById('um-list'); if(!el) return; const keep = UM.q; const t = document.createElement('div'); t.innerHTML = adminUsers(); const n = t.querySelector('#um-list'); if(n) el.innerHTML = n.innerHTML; UM.q = keep; }
+async function umAudit(what, ref, extra){ try{ await FB.db.collection('audit').doc('U'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)).set({ by:FB.net.uid, what, ref, extra:extra||'', at:Date.now() }); }catch(e){} }
+async function umBlock(id){
+  const m = UM.members.find(x=>x.id===id), why = prompt('Block '+((m&&m.name)||id.slice(0,8))+'? Reason (optional):', ''); if(why===null) return;
+  try{ await FB.db.collection('blocks').doc(id).set({ at:Date.now(), by:FB.net.uid, name:(m&&m.name)||'', reason:String(why).slice(0,100) }); await umAudit('block', id, why); showToast('Blocked'); }catch(e){ showToast('Failed: '+((e&&e.message)||e)); }
+}
+async function umUnblock(id){ try{ await FB.db.collection('blocks').doc(id).delete(); await umAudit('unblock', id, ''); showToast('Unblocked'); }catch(e){ showToast('Failed: '+((e&&e.message)||e)); } }
+async function umDelete(id){
+  const m = UM.members.find(x=>x.id===id), nm = (m&&m.name)||id.slice(0,8);
+  if(!confirm('Delete '+nm+'? Their record, chat messages and questions will be removed. This cannot be undone.')) return;
+  const alsoBlock = confirm('Also BLOCK this phone so they cannot come back? (OK = block, Cancel = only delete)');
+  try{
+    const db = FB.db, dels = [];
+    const grab = async (col, f)=>{ try{ const qs = await db.collection(col).where(f,'==',id).get(); qs.docs.forEach(d=>dels.push(d.ref || db.collection(col).doc(d.id))); }catch(e){} };
+    await grab('live_chat','uid'); await grab('cms','askerUid');
+    ['members','sellers','sellerReq','live_presence'].forEach(c=>dels.push(db.collection(c).doc(id)));
+    for(let i=0;i<dels.length;i+=400){ const b = db.batch(); dels.slice(i,i+400).forEach(r=>b.delete(r)); await b.commit(); }
+    if(alsoBlock) await db.collection('blocks').doc(id).set({ at:Date.now(), by:FB.net.uid, name:nm, reason:'deleted' });
+    await umAudit('delete', id, nm+(alsoBlock?' +block':'')); showToast('User deleted'+(alsoBlock?' and blocked':''));
+  }catch(e){ showToast('Failed: '+((e&&e.message)||e)); }
+}
 
 
 </script>

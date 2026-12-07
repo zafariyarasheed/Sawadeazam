@@ -1,0 +1,76 @@
+GITHUB MEIN KYA KYA BADLNA HAI  (sirf yeh 5 kaam)
+==================================================
+
+Pehle zip extract karo. Phir GitHub repo kholo.
+
+1) index.html  ->  REPLACE (badlo)
+   Repo mein index.html kholo -> pencil (edit) ya "Add file > Upload files" se naya index.html chhodo
+   (same naam se upload karoge to purani file badal jati hai) -> Commit changes.
+
+2) signing.gradle  ->  REPLACE (badlo)
+   Naya signing.gradle upload karo (same naam) -> Commit.
+
+3) MainActivity.java  ->  NAYI FILE ADD karo
+   Add file > Upload files > MainActivity.java -> Commit.
+   (repo ke root mein, index.html ke bagal mein)
+
+4) Workflow  ->  REPLACE (badlo)
+   Repo mein  .github/workflows/build-apk.yml  kholo -> pencil (edit) dabao -> poora purana text delete karo
+   -> naye build-apk.yml ka poora text paste karo -> Commit changes.
+
+5) release.keystore  ->  DELETE (hatao)
+   Repo mein release.keystore kholo -> teen dots (...) -> Delete file -> Commit.
+   (Ab key repo mein nahi rehti. Workflow khud banata hai.)
+
+OPTIONAL (agar chahiye):
+ - azaan.mp3  : apni azaan ki file (30 sec tak) repo ke root mein upload karo -> background azaan ki asli awaaz.
+ - firebase.json, _headers, .gitignore : agar pehle nahi dale to add kar do.
+
+BAAD MEIN:
+ a) Repo > Actions > "Build Android APK" > Run workflow  (10-15 min).
+ b) Releases se naya APK download karo.
+ c) Phone se PURANA app UNINSTALL karo, phir naya install karo (signing key badal gayi hai).
+ d) App pehli baar kholo -> Location aur Notification "Allow" karo; Alarms aur Battery ke screens aaye to Allow karo.
+ e) Prayer Settings > "Test in 10 seconds" dabao, app band karo, awaaz check karo.
+
+Website (Cloudflare/Netlify) par bhi naya index.html chahiye to wahi index.html (step 1) kaafi hai; woh apne aap update ho jati hai.
+
+
+=====================================================
+NAYA: SHOP ME SELLER + IN-APP PAYMENT (Payments tab)
+=====================================================
+Update karne ke liye: sirf index.html GitHub me replace karo, AUR Firebase -> Firestore -> Rules me
+nayi rules paste karke Publish karo (Admin -> Firebase -> "Firestore security rules" me copy button hai).
+Bina rules publish kiye payment/seller kaam nahi karega ("permission denied" aayega).
+
+Kaise kaam karta hai
+1. Admin -> Shop -> Payments -> Settings: apni UPI id daalo, commission % chuno, "Switch ON" karo.
+2. Seller phone me: Shop -> neeche "Sell on this app / Seller panel" -> naam + apni UPI id -> request.
+   Seller ko 6 digit code dikhta hai, wo owner ko bataye. Owner Payments -> Sellers me code match karke Approve kare
+   aur us seller ka commission % rakhe (har seller ka alag ho sakta hai).
+3. Payments -> "Products -> seller": category ya product kis seller ka hai wo chuno. Jis product ka seller nahi, wo owner ka (100%).
+4. Customer sirf OWNER ki UPI me pay karta hai (app UPI link kholta hai), phir 12 digit UTR daalta hai.
+5. Owner "Verify payments" me apne UPI app me UTR check karke Confirm dabata hai. App turant hisaab kar leta hai:
+   seller ko = price - commission, owner ko = commission + delivery charge + apne products.
+6. Delivery ke baad (ya setting ke hisaab se payment ke turant baad) owner "Payouts" me "Pay now" dabata hai,
+   UPI app khulta hai, owner seller ko uska hissa bhejta hai, phir UTR save karta hai.
+
+Suraksha
+- COD band ho jata hai, customer ko sirf owner ki UPI dikhti hai; seller ki UPI sirf owner aur seller ko dikhti hai.
+- Seller ko customer ka phone number nahi dikhta (sirf naam + address). Phone sirf owner dekh sakta hai.
+- Note/address me phone number ya UPI likhna block hai.
+- Ek UTR dobara use nahi ho sakta. Order ke daam badal diye ho to app "tampering" dikhata hai aur confirm nahi karne deta.
+- Split sirf owner likh sakta hai; seller sirf status badal sakta hai. Har confirm/payout ka audit log banta hai.
+
+ZAROORI SACH: UPI me paise apne-aap do jagah nahi bant sakte. Paise pehle owner ke account me aate hain; seller ko
+bhejna owner ke ek tap (UPI app) se hota hai. Poora automatic split chahiye to Razorpay Route / Cashfree Easy Split jaisa
+payment gateway + server lagega (KYC aur fees ke saath).
+
+UPDATE: commission % ab teen level pe set hota hai (Payments -> Products -> seller):
+ 1) har PRODUCT ka alag %  2) har CATEGORY ka alag %  3) seller ka apna default % (Sellers tab).
+Priority: product % > category % > seller %. Khali chhodo to agla level lagta hai.
+
+UPDATE: Admin -> Users ab asli user list dikhati hai (jo bhi app khole): naam, join date, last seen, ADMIN/SELLER tag.
+Block = us phone ka app lock ho jata hai + chat/sawal/order likhna rules se bhi band. Unblock se khul jata hai.
+Delete = user ka record, chat messages, sawal hat jate hain (chaho to saath me block bhi).
+Firestore rules dobara Publish karna zaroori hai (members, blocks naye hain). User list me wahi log aate hain jinhone naya app ek baar khola ho.

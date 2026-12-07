@@ -20,7 +20,7 @@ STEP 2 - FILES UPLOAD KARO
 1. Repo ke andar: "uploading an existing file" ya  Add file -> Upload files
 2. Yeh files ek saath chuno aur chhodo:
    index.html, manifest.webmanifest, sw.js, icon-192.png, icon-512.png, icon-512-maskable.png,
-   firebase.json, _headers, signing.gradle, .gitignore
+   firebase.json, _headers, signing.gradle, MainActivity.java, .gitignore
 3. Neeche "Commit changes" dabao.
 
 Folder "assets" (APK ke icon/splash ke liye):
@@ -33,6 +33,15 @@ Workflow file (APK banane ke liye):
 1. Add file -> Create new file -> naam mein likho:   .github/workflows/build-apk.yml
 2. Visible build-apk.yml ko text editor mein kholo, poora copy karo, yahan PASTE karo.
 3. "Commit changes".
+
+-------------------------------------------------------------------
+NAYA APK INSTALL KARNE SE PEHLE (zaroori)
+ * Signing key badal gayi hai (ab repo mein nahi hoti), isliye PURANA app uninstall karo, phir naya APK install karo.
+ * App pehli baar khulne par Location aur Notification ki permission mangta hai -> "Allow" dabao.
+   Phir "Alarms & reminders" aur "Battery: Unrestricted" ke screens khulte hain -> Allow karo (azaan background mein bajne ke liye).
+ * Azaan ki asli AAWAZ ke liye apni azaan.mp3 (30 sec tak) repo ke root mein daalo (index.html ke saath). Nahi daalo to
+   phone ki normal notification tone bajegi. Bina file ke app khud azaan record nahi bana sakta.
+ * Prayer Settings mein "App permissions" card hai: kya ON/OFF hai dikhata hai aur "Fix" se seedha settings kholta hai.
 
 -------------------------------------------------------------------
 STEP 3 - WEBSITE LIVE KARO (private repo ke saath, free)
@@ -101,3 +110,34 @@ CODE KE BAARE MEIN SACH
 Website ka code browser mein "View source" se dikh sakta hai - yeh har website ke saath hota hai.
 Private repo se aapka original project aur history chhupi rehti hai, aur secret keys repo mein nahi hoti.
 Asli suraksha Firebase Rules + admin lock se hoti hai, code chhupane se nahi.
+
+
+=====================================================
+NAYA: SHOP ME SELLER + IN-APP PAYMENT (Payments tab)
+=====================================================
+Update karne ke liye: sirf index.html GitHub me replace karo, AUR Firebase -> Firestore -> Rules me
+nayi rules paste karke Publish karo (Admin -> Firebase -> "Firestore security rules" me copy button hai).
+Bina rules publish kiye payment/seller kaam nahi karega ("permission denied" aayega).
+
+Kaise kaam karta hai
+1. Admin -> Shop -> Payments -> Settings: apni UPI id daalo, commission % chuno, "Switch ON" karo.
+2. Seller phone me: Shop -> neeche "Sell on this app / Seller panel" -> naam + apni UPI id -> request.
+   Seller ko 6 digit code dikhta hai, wo owner ko bataye. Owner Payments -> Sellers me code match karke Approve kare
+   aur us seller ka commission % rakhe (har seller ka alag ho sakta hai).
+3. Payments -> "Products -> seller": category ya product kis seller ka hai wo chuno. Jis product ka seller nahi, wo owner ka (100%).
+4. Customer sirf OWNER ki UPI me pay karta hai (app UPI link kholta hai), phir 12 digit UTR daalta hai.
+5. Owner "Verify payments" me apne UPI app me UTR check karke Confirm dabata hai. App turant hisaab kar leta hai:
+   seller ko = price - commission, owner ko = commission + delivery charge + apne products.
+6. Delivery ke baad (ya setting ke hisaab se payment ke turant baad) owner "Payouts" me "Pay now" dabata hai,
+   UPI app khulta hai, owner seller ko uska hissa bhejta hai, phir UTR save karta hai.
+
+Suraksha
+- COD band ho jata hai, customer ko sirf owner ki UPI dikhti hai; seller ki UPI sirf owner aur seller ko dikhti hai.
+- Seller ko customer ka phone number nahi dikhta (sirf naam + address). Phone sirf owner dekh sakta hai.
+- Note/address me phone number ya UPI likhna block hai.
+- Ek UTR dobara use nahi ho sakta. Order ke daam badal diye ho to app "tampering" dikhata hai aur confirm nahi karne deta.
+- Split sirf owner likh sakta hai; seller sirf status badal sakta hai. Har confirm/payout ka audit log banta hai.
+
+ZAROORI SACH: UPI me paise apne-aap do jagah nahi bant sakte. Paise pehle owner ke account me aate hain; seller ko
+bhejna owner ke ek tap (UPI app) se hota hai. Poora automatic split chahiye to Razorpay Route / Cashfree Easy Split jaisa
+payment gateway + server lagega (KYC aur fees ke saath).
