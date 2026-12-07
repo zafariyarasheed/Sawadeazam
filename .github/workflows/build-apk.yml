@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
-    paths: [ 'index.html', 'manifest.webmanifest', 'sw.js', 'icon-*.png', 'azaan.mp3', 'assets/*', '.github/workflows/build-apk.yml', 'signing.gradle' ]
+    paths: [ 'index.html', 'manifest.webmanifest', 'sw.js', 'icon-*.png', 'azaan.mp3', 'assets/*', '.github/workflows/build-apk.yml', 'signing.gradle', 'MainActivity.java' ]
 permissions:
   contents: write
 jobs:
@@ -58,9 +58,10 @@ jobs:
           # app icon and splash screen
           mkdir -p assets && cp "$GITHUB_WORKSPACE"/assets/*.png assets/
           npx capacitor-assets generate --android --iconBackgroundColor '#0B231D' --splashBackgroundColor '#0B231D' || echo "icon step skipped"
-          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <application#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n    <application#' android/app/src/main/AndroidManifest.xml
           sed -i "s/versionCode 1/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"1.0\"/versionName \"2.${GITHUB_RUN_NUMBER}\"/" android/app/build.gradle
           cat "$GITHUB_WORKSPACE"/signing.gradle >> android/app/build.gradle
+          cp "$GITHUB_WORKSPACE"/MainActivity.java android/app/src/main/java/com/sawadeazam/app/MainActivity.java
           npx cap sync android
       - name: Build signed APK
         run: |
