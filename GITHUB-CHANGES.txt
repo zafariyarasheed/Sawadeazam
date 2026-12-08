@@ -74,3 +74,9 @@ UPDATE: Admin -> Users ab asli user list dikhati hai (jo bhi app khole): naam, j
 Block = us phone ka app lock ho jata hai + chat/sawal/order likhna rules se bhi band. Unblock se khul jata hai.
 Delete = user ka record, chat messages, sawal hat jate hain (chaho to saath me block bhi).
 Firestore rules dobara Publish karna zaroori hai (members, blocks naye hain). User list me wahi log aate hain jinhone naya app ek baar khola ho.
+
+UPDATE (login):
+- Login ab sirf Sawab Bank kholne par maangta hai. App khulte hi login chahiye to Admin -> Features/Tools me
+  "Ask everyone to sign in ... when the app opens" ON karo. Kaun si feature Account maangti hai wo wahin "Guest vs Account" me.
+- Google login ab sirf pop-up se chalta hai (website par). APK ke andar Google login nahi dikhega, Email ya Mobile se login hoga.
+- Pehla admin: agar Staff access me "not on the staff team" dikhe aur abhi admin bana nahi, ab "Set up the admin" dikhta hai.
