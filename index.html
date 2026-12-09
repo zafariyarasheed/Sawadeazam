@@ -19673,6 +19673,60 @@ chooserNeeded = function(){ return false; };
   try{ welcomeRender(); }catch(e){}
 })();
 
+/* 6. admin account: existing Gmail/email is fine (signs in with its password instead of failing), plus a nickname */
+secCreateClaim = async function(){
+  if(SEC.busy) return; const email = secVal('sec-em').toLowerCase(), pw = (document.getElementById('sec-pw')||{}).value||'', pw2 = (document.getElementById('sec-pw2')||{}).value||'';
+  const nick = String((document.getElementById('sec-nick')||{}).value||'').trim().slice(0,40);
+  if(nick.length<2){ secSet('Enter a nickname (shown on screen)'); return; }
+  if(!/^\S+@\S+\.\S+$/.test(email)){ secSet('Enter a real email (Gmail is fine)'); return; }
+  if(!secStrong(pw)){ secSet('Password: at least 8 characters with letters and numbers'); return; } if(pw!==pw2){ secSet('The two passwords do not match'); return; }
+  if(secAdminDoc()){ secSet('An admin already exists for this app'); return; }
+  SEC.busy = true; secSet('Creating...');
+  try{
+    const au = await secAuth(); let cu, fresh = false;
+    try{ const r = await au.createUserWithEmailAndPassword(email, pw); cu = r.user.uid; fresh = true; try{ await r.user.sendEmailVerification(); }catch(e){} }
+    catch(e){
+      if((e.code||'')==='auth/email-already-in-use'){
+        try{ cu = (await au.signInWithEmailAndPassword(email, pw)).user.uid; }
+        catch(e2){ SEC.busy = false; secSet('This email already has an account with a DIFFERENT password. Type that password here, or use another email.'); return; }
+      } else throw e;
+    }
+    try{ await au.signOut(); }catch(e){}
+    await FB.db.collection('config').doc('admin').set({ uid:FB.net.uid, devices:[FB.net.uid], credUid:cu, pub:FB.net.me.pub, nick, ts:firebase.firestore.FieldValue.serverTimestamp() });
+    p2pLs('dc:p2p-name', nick); try{ FB.user = p2pMakeUser(nick); chatDisplayName = nick; localStorage.setItem('dc:adm-email', email); }catch(e){}
+    try{ sessionStorage.setItem('dc:adm-unlock', String(Date.now())); }catch(e){}
+    SEC.busy = false; showToast('You are the admin. Only THIS phone is locked as admin now.'); secReloadSoon();
+  }catch(e){ SEC.busy = false; secSet(secFriendly(e)); }
+};
+(function(){
+  const __card = fbAdminCardHtml;
+  fbAdminCardHtml = function(){
+    let h = __card.apply(this, arguments);
+    if(h.indexOf('Create admin &amp; lock this phone')>=0 && h.indexOf('id="sec-nick"')<0){
+      const cur = (function(){ try{ const v = p2pLs('dc:p2p-name'); return v && v!=='Friend' ? v : ''; }catch(e){ return ''; } })();
+      h = h.replace('<div class="field"><label>Email</label>', `<div class="field"><label>Nickname (shown on screen)</label><input id="sec-nick" maxlength="40" value="${escapeHtml(cur)}" placeholder="e.g. Ziyauddin"></div><div class="field"><label>Email (your Gmail works)</label>`);
+    }
+    return h;
+  };
+})();
+/* 7. nickname shown on the home screen, tap to change */
+function nickGet(){ try{ const v = p2pLs('dc:p2p-name'); return (v && v!=='Friend') ? v : (userSession && chatDisplayName) || ''; }catch(e){ return ''; } }
+function nickEdit(){
+  const cur = nickGet(), v = prompt('Your nickname (shown on screen):', cur); if(v===null) return;
+  const n = String(v).trim().slice(0,40); if(n.length<2){ showToast('Nickname must have at least 2 letters'); return; }
+  try{ p2pLs('dc:p2p-name', n); chatDisplayName = n; if(FB.on){ FB.user = p2pMakeUser(n); UM.reg = 0; umRegister(); } }catch(e){}
+  showToast('Nickname saved'); renderApp();
+}
+const __nickHome = screenHome;
+screenHome = function(){
+  let h = __nickHome.apply(this, arguments);
+  try{
+    const n = nickGet(), tail = n ? ', <span style="color:var(--emerald);">'+escapeHtml(n)+'</span>' : ' <span style="font-size:.6em;opacity:.55;">\u270E nickname</span>';
+    h = h.replace(/<div class="greet">(<div class="g1")>([^<]*)(<\/div>)/, (m, d, t, e)=>`<div class="greet" onclick="nickEdit()" style="cursor:pointer;">${d}>${t.replace(/,\s*\S+$/,'')}${tail}${e}`.replace(/\$/g,'$$$$'));
+  }catch(e){}
+  return h;
+};
+
 function adminSetupOpen(){}
 
 
