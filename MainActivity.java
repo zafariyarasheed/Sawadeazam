@@ -2,6 +2,7 @@ package com.sawadeazam.app;
 
 import android.Manifest;
 import android.app.AlarmManager;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -68,18 +69,26 @@ public class MainActivity extends BridgeActivity {
       if (!sp.getBoolean("alarmAsked", false)) {
         sp.edit().putBoolean("alarmAsked", true).apply();
         if (!canExact()) {
-          openAlarm();
+          askWhy("Azaan ke liye permission", "Sahi waqt par azaan bajane ke liye ‘Alarms & reminders’ ki permission chahiye. Agli screen par Sawad-e-Azam ko allow kar dijiye.", new Runnable() { public void run() { openAlarm(); } });
           return;
         }
       }
       if (!sp.getBoolean("batAsked", false)) {
         sp.edit().putBoolean("batAsked", true).apply();
         if (!batteryOk()) {
-          openBattery();
+          askWhy("Azaan ke liye permission", "App band hone par bhi azaan ke waqt par azaan bajane ke liye ye permission chahiye. Agli screen par ‘Allow’ dabaiye. Iska koi aur istemal nahi hai.", new Runnable() { public void run() { openBattery(); } });
         }
       }
     } catch (Exception e) {
     }
+  }
+
+  private void askWhy(String t, String m, final Runnable go) {
+    try {
+      new AlertDialog.Builder(this).setTitle(t).setMessage(m).setCancelable(false)
+        .setPositiveButton("Theek hai", new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int w) { go.run(); } })
+        .setNegativeButton("Baad me", null).show();
+    } catch (Exception e) { go.run(); }
   }
 
   private boolean hasLoc() {
@@ -157,6 +166,15 @@ public class MainActivity extends BridgeActivity {
       runOnUiThread(new Runnable() {
         public void run() {
           openBattery();
+        }
+      });
+    }
+
+    @JavascriptInterface
+    public void openUrl(final String u) {
+      runOnUiThread(new Runnable() {
+        public void run() {
+          try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception e) { }
         }
       });
     }
