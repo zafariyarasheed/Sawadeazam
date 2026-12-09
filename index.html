@@ -19839,7 +19839,8 @@ async function secRecover(){
   er('Checking...');
   try{
     const v = await secVerify(email, pw);
-    await v.au.app.firestore().collection('config').doc('admin').update({ uid:FB.net.uid, devices:[FB.net.uid], ts:firebase.firestore.FieldValue.serverTimestamp() });
+    const co0 = Object.keys((secAdminDoc()||{}).co||{});
+    await v.au.app.firestore().collection('config').doc('admin').update({ uid:FB.net.uid, devices:[FB.net.uid].concat(co0), ts:firebase.firestore.FieldValue.serverTimestamp() });
     try{ await v.au.signOut(); }catch(e){}
     try{ localStorage.setItem('dc:adm-email', email); localStorage.setItem('dc:adm-keep', String(Date.now())); }catch(e){}
     showToast('Done. Ye phone ab admin hai.'); setTimeout(()=>location.reload(), 900);
@@ -19850,10 +19851,10 @@ staffGateRender = function(){
   const r = shareGate0.apply(this, arguments);
   try{
     const g = staffGateEl(), a = secAdminDoc();
-    if(g && g.classList.contains('show') && !g.dataset.sec && FB.on && a && a.credUid && !secIsMasterDevice() && !document.getElementById('rc-em')){
+    if(g && g.classList.contains('show') && !g.dataset.sec && FB.on && a && a.credUid && !secIsMasterDevice() && window.__rcOpen && !document.getElementById('rc-em')){
       const c = g.querySelector('.sg-card'); if(!c) return r;
       const d = document.createElement('div'); d.style.cssText = 'margin-top:14px;padding-top:12px;border-top:1px solid var(--paper-line,#d8cfb8);text-align:left;';
-      d.innerHTML = `<details><summary style="cursor:pointer;font-weight:700;font-size:13px;">Admin on a new / reset phone? Sign in with email</summary><div style="height:8px;"></div><div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Naya phone ya app dobara install kiya? Admin email aur password se yahi phone admin ban jayega.</div>
+      d.innerHTML = `<details open><summary style="cursor:pointer;font-weight:700;font-size:13px;">Admin on a new / reset phone? Sign in with email</summary><div style="height:8px;"></div><div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Naya phone ya app dobara install kiya? Admin email aur password se yahi phone admin ban jayega.</div>
         <input id="rc-em" type="email" placeholder="Admin email" value="${escapeHtml((function(){ try{ return localStorage.getItem('dc:adm-email')||''; }catch(e){ return ''; } })())}" style="width:100%;padding:11px;border:1px solid var(--paper-line,#d8cfb8);border-radius:10px;box-sizing:border-box;margin-bottom:6px;">
         <input id="rc-pw" type="password" placeholder="Admin password" style="width:100%;padding:11px;border:1px solid var(--paper-line,#d8cfb8);border-radius:10px;box-sizing:border-box;" onkeydown="if(event.key==='Enter') secRecover()">
         <div id="rc-err" style="color:var(--ruby,#a33);font-size:12px;min-height:16px;margin:4px 0;"></div><button class="btn-primary" style="width:100%;" onclick="secRecover()">Make this phone admin</button></details>`;
@@ -19873,17 +19874,149 @@ async function hwSync(){
       await FB.db.collection('adminHw').doc(k).set({ at:Date.now() }); return;
     }
     if(sessionStorage.getItem('dc:hw-try')===FB.net.uid) return; sessionStorage.setItem('dc:hw-try', FB.net.uid);
-    const db = FB.db, uid = FB.net.uid;
+    const db = FB.db, uid = FB.net.uid, co = Object.keys((secAdminDoc()||{}).co||{});
     try{
       await db.collection('adminClaim').doc(uid).set({ hw:k });
       await db.collection('config').doc('admin').update({ uid, devices:[uid], ts:firebase.firestore.FieldValue.serverTimestamp() });
       try{ await db.collection('adminClaim').doc(uid).delete(); }catch(e){}
+      if(co.length){ try{ await db.collection('config').doc('admin').update({ devices:firebase.firestore.FieldValue.arrayUnion.apply(null, [uid].concat(co)) }); }catch(e){} }
       try{ localStorage.setItem('dc:adm-keep', String(Date.now())); }catch(e){}
       showToast('Welcome back, admin'); setTimeout(()=>location.reload(), 900);
     }catch(e){ try{ await db.collection('adminClaim').doc(uid).delete(); }catch(_){} }
   }catch(e){}
 }
 setInterval(hwSync, 6000); setTimeout(hwSync, 2500);
+
+/* ===== co-admins (request + approve), owner-only lock, nickname dialog ===== */
+secIsMasterDevice = function(){ try{ const a = FB.net && FB.net._admin; return !!(a && FB.net.uid && a.uid === FB.net.uid); }catch(e){ return false; } };
+function teamIsCo(){ try{ const r = FB.net && FB.net.roleOf(); return !!(r && r.role==='admin' && !secIsMasterDevice()); }catch(e){ return false; } }
+poolIsAdmin = function(){ try{ const r = FB.net && FB.net.roleOf(); return !!(FB.on && r && r.role==='admin'); }catch(e){ return false; } };
+const teamE = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function teamParse(n){ const t = String(n||'').replace(/^CO:/,''), i = t.indexOf('|'); return i<0 ? { nick:t, email:'' } : { nick:t.slice(0,i), email:t.slice(i+1) }; }
+const teamCss = document.createElement('style'); teamCss.textContent = `
+.tm-ban{position:fixed;left:10px;right:10px;top:10px;z-index:9998;background:var(--parchment,#fbf8ef);color:var(--ink,#1b1b1b);border:1px solid var(--gold,#c9a24a);border-radius:16px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.28);}
+.tm-ban b{font-size:13.5px;} .tm-ban .s{font-size:12px;color:var(--muted,#6b6b6b);margin:3px 0 10px;line-height:1.5;word-break:break-all;}
+.tm-ban .r{display:flex;gap:8px;} .tm-ban button{flex:1;padding:10px;border-radius:11px;font-weight:700;font-size:13px;cursor:pointer;border:1px solid var(--paper-line,#d8cfb8);background:transparent;color:var(--ink,#1b1b1b);}
+.tm-ban button.ok{background:var(--forest,#0f5132);color:#fff;border-color:transparent;}
+.nk-back{position:fixed;inset:0;z-index:2147482000;background:rgba(5,22,15,.72);display:flex;align-items:flex-end;justify-content:center;padding:0;}
+.nk-sheet{width:100%;max-width:460px;background:var(--parchment,#fbf8ef);color:var(--ink,#1b1b1b);border-radius:26px 26px 0 0;padding:22px 22px 26px;box-shadow:0 -10px 40px rgba(0,0,0,.3);animation:nkUp .25s ease-out;}
+@keyframes nkUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.nk-av{width:64px;height:64px;border-radius:50%;margin:0 auto 10px;background:linear-gradient(145deg,var(--forest,#0f5132),#1d7a52);color:#fff;font:700 28px 'Fraunces',serif;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(15,81,50,.35);}
+.nk-sheet h2{margin:0 0 4px;font-size:20px;text-align:center;} .nk-sheet .sub{font-size:13px;color:var(--muted,#6b6b6b);text-align:center;line-height:1.55;margin-bottom:14px;}
+.nk-sheet input{width:100%;box-sizing:border-box;padding:14px;border:1.5px solid var(--paper-line,#d8cfb8);border-radius:14px;background:#fff;color:#1b1b1b;font-size:16px;text-align:center;outline:none;}
+.nk-sheet input:focus{border-color:var(--forest,#0f5132);}
+.nk-pill{display:inline-block;margin-left:6px;padding:2px 10px;border-radius:99px;border:1px dashed var(--gold,#c9a24a);font-size:.55em;font-weight:600;opacity:.9;vertical-align:middle;}
+.nk-name{border-bottom:1.5px dotted var(--emerald,#0f8a5f);}`;
+document.head.appendChild(teamCss);
+
+/* ---- nickname dialog ---- */
+function nickModal(edit){
+  if(document.getElementById('nick-ask')) return;
+  const cur = (typeof nickGet==='function') ? nickGet() : '';
+  const w = document.createElement('div'); w.id = 'nick-ask'; w.className = 'nk-back';
+  w.innerHTML = `<div class="nk-sheet"><div class="nk-av" id="nk-av">${teamE((cur||'?').trim().charAt(0).toUpperCase()||'?')}</div>
+    <h2>${edit?'Your nickname':'What should we call you?'}</h2><div class="sub">${edit?'This name is shown on your home screen.':'Your nickname is shown on your home screen. You can change it any time.'}</div>
+    <input id="nick-in" maxlength="40" autocomplete="nickname" placeholder="e.g. Ziyauddin" value="${teamE(cur)}">
+    <button class="btn-primary" style="width:100%;margin-top:14px;padding:14px;font-size:15px;justify-content:center;text-align:center;" onclick="nickAskSave()"><span style="width:100%;text-align:center;">Save</span></button>
+    <button onclick="nickAskSkip()" style="display:block;width:100%;border:0;background:none;color:var(--muted,#6b6b6b);margin-top:6px;padding:10px;font-size:13.5px;cursor:pointer;">${edit?'Cancel':'Not now'}</button></div>`;
+  w.addEventListener('click', e=>{ if(e.target===w) nickAskSkip(); });
+  document.body.appendChild(w);
+  const i = document.getElementById('nick-in'), av = document.getElementById('nk-av');
+  i.addEventListener('input', ()=>{ av.textContent = (i.value.trim().charAt(0)||'?').toUpperCase(); });
+  i.addEventListener('keydown', e=>{ if(e.key==='Enter') nickAskSave(); });
+  setTimeout(()=>{ try{ i.focus(); i.select(); }catch(e){} }, 250);
+}
+nickEdit = function(){ nickModal(true); };
+nickAsk = function(){
+  try{ if(document.getElementById('nick-ask') || nickGet()) return; const t = +localStorage.getItem('dc:nick-asked')||0; if(t>1 && Date.now()-t < 864e5) return; nickModal(false); }catch(e){}
+};
+const teamHome0 = screenHome;
+screenHome = function(){
+  let h = teamHome0.apply(this, arguments);
+  try{ h = h.replace(/<span style="font-size:\.6em;opacity:\.55;">✎ nickname<\/span>/, '<span class="nk-pill">+ Add your name</span>').replace(/<span style="color:var\(--emerald\);">([^<]*)<\/span>/, '<span class="nk-name" style="color:var(--emerald);">$1</span>'); }catch(e){}
+  return h;
+};
+
+/* ---- the admin approves another person as co-admin ---- */
+async function teamApprove(id){
+  const r = (SEC.reqs||[]).find(x=>x.id===id); if(!r) return; const p = teamParse(r.name);
+  if(!confirm('Make "'+p.nick+(p.email?' ('+p.email+')':'')+'" an admin too? They can use the whole admin panel.')) return;
+  try{
+    const db = FB.db, U = firebase.firestore.FieldValue, up = { devices:U.arrayUnion(id) }; up['co.'+id] = { nick:p.nick.slice(0,20), at:Date.now() };
+    await db.collection('config').doc('admin').update(up); await db.collection('adminReq').doc(id).delete();
+    showToast(p.nick+' is an admin now'); teamBanner();
+  }catch(e){ showToast('Failed: '+((e&&e.message)||e)); }
+}
+async function teamDecline(id){ try{ await FB.db.collection('adminReq').doc(id).delete(); }catch(e){} teamBanner(); }
+async function teamRemove(uid){
+  if(!confirm('Remove this admin?')) return;
+  try{ const U = firebase.firestore.FieldValue, up = { devices:U.arrayRemove(uid) }; up['co.'+uid] = U.delete(); await FB.db.collection('config').doc('admin').update(up); showToast('Removed'); }catch(e){ showToast('Failed: '+((e&&e.message)||e)); }
+}
+function teamBanner(){
+  try{
+    let b = document.getElementById('team-req');
+    const q = (SEC.reqs||[]).filter(r=>/^CO:/.test(r.name||''));
+    if(!(FB.on && secIsMasterDevice() && q.length)){ if(b) b.remove(); return; }
+    if(!b){ b = document.createElement('div'); b.id = 'team-req'; b.className = 'tm-ban'; document.body.appendChild(b); }
+    const r = q[0], p = teamParse(r.name), locked = secNeedsLock();
+    b.innerHTML = `<b>\u{1F514} Admin access request${q.length>1?' (+'+(q.length-1)+' more)':''}</b><div class="s"><b>${teamE(p.nick)}</b>${p.email?'<br>'+teamE(p.email):''}<br>Code ${teamE(r.code)}</div>` + (locked
+      ? `<div class="r"><button class="ok" onclick="openStaffArea('admin')">Unlock to review</button></div>`
+      : `<div class="r"><button onclick="teamDecline('${teamE(r.id)}')">Decline</button><button class="ok" onclick="teamApprove('${teamE(r.id)}')">Approve</button></div>`);
+  }catch(e){}
+}
+setInterval(teamBanner, 2500);
+const teamSecApprove0 = secApprove;
+secApprove = function(id){ const r = (SEC.reqs||[]).find(x=>x.id===id); if(r && /^CO:/.test(r.name||'')) return teamApprove(id); return teamSecApprove0.apply(this, arguments); };
+
+/* ---- the person asks for admin access ---- */
+async function teamRequest(){
+  const nick = String((document.getElementById('tm-nick')||{}).value||'').trim().slice(0,15);
+  if(nick.length<2){ showToast('Enter your name (2+ letters)'); return; }
+  let email = ''; try{ email = (ACCT.user && ACCT.user.email) || ''; }catch(e){}
+  const name = ('CO:'+nick+(email?'|'+email:'')).slice(0,40), code = secRand6();
+  try{
+    await FB.db.collection('adminReq').doc(FB.net.uid).set({ name, code, at:Date.now() });
+    SEC.mine = { code, name }; try{ localStorage.setItem('dc:co-wait','1'); }catch(e){}
+    try{ p2pLs('dc:p2p-name', nick); }catch(e){} secWatch(); staffGateRender();
+  }catch(e){ showToast('Could not send: '+((e&&e.message)||e)); }
+}
+const teamGate0 = staffGateRender;
+staffGateRender = function(){
+  const r = teamGate0.apply(this, arguments);
+  try{
+    const g = staffGateEl(); if(!g) return r;
+    const lk = g.querySelector('.sg-lock'); if(lk) lk.onclick = ()=>{ window.__rcN = (window.__rcN||0)+1; if(window.__rcN>=5){ window.__rcN = 0; window.__rcOpen = true; staffGateRender(); } };
+    const a = secAdminDoc(), c = g.querySelector('.sg-card');
+    if(g.classList.contains('show') && !g.dataset.sec && FB.on && a && c && !staffAllowed('admin') && !staffAllowed('scholar') && !document.getElementById('tm-req')){
+      const d = document.createElement('div'); d.id = 'tm-req'; d.style.cssText = 'margin:12px 0 4px;padding-top:12px;border-top:1px solid var(--paper-line,#d8cfb8);text-align:left;';
+      let em = ''; try{ em = (ACCT.user && ACCT.user.email) || ''; }catch(e){}
+      d.innerHTML = SEC.mine && /^CO:/.test(SEC.mine.name||'')
+        ? `<div style="font-weight:700;font-size:13.5px;">Request sent ✓</div><div style="font-size:12.5px;color:var(--muted);margin:4px 0 8px;line-height:1.5;">Waiting for the admin to approve. Tell the admin this code: <b style="letter-spacing:2px;">${teamE(SEC.mine.code)}</b></div><button class="btn-ghost" style="width:100%;" onclick="secCancelReq().then(staffGateRender)">Cancel request</button>`
+        : `<div style="font-weight:700;font-size:13.5px;margin-bottom:4px;">Want admin access?</div><div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;line-height:1.5;">${em?'Signed in as <b>'+teamE(em)+'</b>. ':'Tip: create your account (Gmail + password) in Account first. '}The admin will get a message and can approve you.</div>
+          <input id="tm-nick" maxlength="15" placeholder="Your name" value="${teamE((typeof nickGet==='function'?nickGet():'')||'')}" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid var(--paper-line,#d8cfb8);border-radius:10px;margin-bottom:8px;"><button class="btn-primary" style="width:100%;" onclick="teamRequest()">Request admin access</button>`;
+      c.insertBefore(d, c.querySelector('.sg-x') || null);
+    }
+  }catch(e){}
+  return r;
+};
+/* told when the admin said yes */
+setInterval(()=>{ try{ if(localStorage.getItem('dc:co-wait') && FB.net && FB.net.roleOf() && FB.net.roleOf().role==='admin'){ localStorage.removeItem('dc:co-wait'); showToast('The admin approved you ✓ Open Staff access again'); try{ staffGateRender(); }catch(e){} } }catch(e){} }, 3000);
+
+/* ---- Admin → Firebase: who is admin, and is this phone remembered ---- */
+function teamCardHtml(){
+  const a = secAdminDoc(); if(!a) return '';
+  const co = a.co || {}, ids = Object.keys(co), native = !!(window.SawadNative && SawadNative.deviceKey);
+  let ok = false; try{ ok = sessionStorage.getItem('dc:hw-reg') === FB.net.uid; }catch(e){}
+  const rows = ids.map(id=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--paper-line);font-size:13px;"><span><b>${teamE(co[id].nick||'Admin')}</b></span><button class="btn-ghost" style="padding:6px 12px;" onclick="teamRemove('${teamE(id)}')">Remove</button></div>`).join('');
+  return `<div class="fb-card"><h3>Admin team</h3>
+    <div class="fb-note" style="margin:0 0 8px;">${native ? (ok ? '✓ This phone is remembered as the admin. After a reinstall the app recognises you by itself.' : 'Registering this phone as the admin… (open this page again in a few seconds)') : 'Open the Android app to have this phone remembered as the admin.'}</div>
+    <div style="font-weight:700;font-size:13px;margin:8px 0 2px;">Other admins</div>${rows || '<div class="fb-note" style="margin:0;">None yet. A person opens Staff access in the app and taps “Request admin access”. You get a message here and approve.</div>'}</div>`;
+}
+const teamCard0 = fbAdminCardHtml;
+fbAdminCardHtml = function(){
+  if(teamIsCo()) return `<div class="fb-card"><h3>You are an admin</h3><div class="fb-note" style="margin:0;">The main admin gave you access to the admin panel.</div></div>`;
+  return teamCard0.apply(this, arguments) + (secIsMasterDevice() ? teamCardHtml() : '');
+};
 
 
 </script>
