@@ -14034,8 +14034,8 @@ function adminFirebase(){
   return `
   <div class="admin-header"><h2>Firebase</h2>${status}</div>
   ${FB.err ? `<div class="fb-note" style="color:var(--ruby);margin-bottom:12px;">${escapeHtml(FB.err)}</div>` : ''}
-  ${fbPasteCardHtml()}
   ${FB.fire ? fbAdminCardHtml() : ''}
+  ${fbPasteCardHtml()}
   ${FB.fire && isAdminUser ? adminUpdateCardHtml() : ''}
   <div class="fb-card"><h3>Team (admins &amp; scholars)</h3>${staffTeamHtml()}</div>
   <div class="fb-card"><h3>Publish app content to everyone</h3>
@@ -19663,6 +19663,16 @@ async function umDelete(id){
     renderAdmin();
   };
 })();
+/* 5. no sign-in / name screen when the app opens: the phone gets its private identity silently (name can be set later in Account) */
+gateNeeded = function(){ return false; };
+chooserNeeded = function(){ return false; };
+(function(){
+  let busy = false;
+  const go = async ()=>{ try{ if(busy || !(FB.on && FB.ready) || FB.user) return; busy = true; await p2pStart(); }catch(e){} busy = false; try{ welcomeRender(); }catch(e){} };
+  setInterval(go, 1500); setTimeout(go, 800);
+  try{ welcomeRender(); }catch(e){}
+})();
+
 function adminSetupOpen(){}
 
 
