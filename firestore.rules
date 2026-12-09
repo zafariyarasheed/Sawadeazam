@@ -1,0 +1,161 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function adminExists() { return exists(/databases/$(database)/documents/config/admin); }
+    function adminDoc() { return get(/databases/$(database)/documents/config/admin).data; }
+    function isAdmin() { return signedIn() && adminExists() && (adminDoc().uid == request.auth.uid || request.auth.uid in adminDoc().get('devices', [])); }
+    function isStaff() { return isAdmin() || (signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid))); }
+    function notBlocked() { return signedIn() && !exists(/databases/$(database)/documents/blocks/$(request.auth.uid)); }
+    function myScholarId() { return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.get('scholarId', ''); }
+
+    match /config/admin {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid && request.resource.data.devices == [request.auth.uid] && !adminExists();
+      allow update, delete: if isAdmin();
+      allow update: if signedIn() && adminExists() && request.auth.uid == adminDoc().get('credUid', '-') && request.resource.data.credUid == resource.data.credUid;
+      allow update: if signedIn() && exists(/databases/$(database)/documents/adminClaim/$(request.auth.uid)) && request.resource.data.uid == request.auth.uid && request.resource.data.devices == [request.auth.uid] && request.resource.data.credUid == resource.data.credUid;
+    }
+    match /adminHw/{h} {
+      allow read, write: if isAdmin();
+    }
+    match /adminClaim/{id} {
+      allow create: if signedIn() && request.auth.uid == id && request.resource.data.keys().hasOnly(['hw']) && request.resource.data.hw is string && exists(/databases/$(database)/documents/adminHw/$(request.resource.data.hw));
+      allow read, delete: if isAdmin() || (signedIn() && request.auth.uid == id);
+    }
+    match /config/app {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    match /staff/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    match /cms/{id} {
+      allow read: if signedIn();
+      allow create: if isAdmin()
+        || (isStaff() && request.resource.data.type in ['articles', 'qa'])
+        || (notBlocked() && request.resource.data.type == 'qa' && request.resource.data.askerUid == request.auth.uid && request.resource.data.answered == false);
+      allow update: if isAdmin()
+        || (isStaff() && resource.data.type in ['articles', 'qa'] && request.resource.data.type in ['articles', 'qa'])
+        || (isStaff() && resource.data.type == 'scholars' && myScholarId() == resource.data.id);
+      allow delete: if isAdmin() || (isStaff() && resource.data.type in ['articles', 'qa']);
+    }
+    match /live/current {
+      allow read: if signedIn();
+      allow write: if isStaff();
+      match /rtc/{rid} {
+        allow read: if signedIn();
+        allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+        allow update, delete: if isStaff() || (signedIn() && resource.data.uid == request.auth.uid);
+      }
+    }
+    match /live_chat/{id} {
+      allow read: if signedIn();
+      allow create: if notBlocked() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 300
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40;
+      allow delete: if isStaff();
+    }
+    match /live_presence/{id} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == id;
+    }
+    match /posts/{id} {
+      allow read: if signedIn();
+      allow create, delete: if isStaff();
+      allow update: if isStaff() || (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy']));
+    }
+    match /notices/{id} {
+      allow read: if signedIn();
+      allow write: if isStaff();
+    }
+    match /adminReq/{id} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == id);
+      allow create: if signedIn() && request.auth.uid == id && request.resource.data.keys().hasOnly(['name','code','at'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.code is string && request.resource.data.code.size() == 6;
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == id);
+      allow update: if false;
+    }
+
+    match /sellers/{id} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == id);
+      allow write: if isAdmin();
+    }
+    match /sellerReq/{id} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == id);
+      allow create: if notBlocked() && request.auth.uid == id && request.resource.data.keys().hasOnly(['name','upi','code','at'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.upi is string && request.resource.data.upi.size() <= 60
+        && request.resource.data.code is string && request.resource.data.code.size() == 6;
+      allow update: if false;
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == id);
+    }
+    match /shopOrders/{id} {
+      allow read: if isAdmin() || (signedIn() && (resource.data.buyerUid == request.auth.uid || request.auth.uid in resource.data.get('sellerUids', [])));
+      allow create: if notBlocked() && request.resource.data.buyerUid == request.auth.uid
+        && request.resource.data.payStatus == 'pending' && request.resource.data.status == 'New'
+        && request.resource.data.total is number && request.resource.data.total > 0 && request.resource.data.total < 500000
+        && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 40
+        && !('split' in request.resource.data) && !('verifiedAt' in request.resource.data);
+      allow update: if isAdmin()
+        || (signedIn() && resource.data.buyerUid == request.auth.uid && resource.data.payStatus == 'pending'
+            && request.resource.data.payStatus == 'submitted' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payStatus','utr'])
+            && request.resource.data.utr is string && request.resource.data.utr.size() == 12)
+        || (signedIn() && request.auth.uid in resource.data.get('sellerUids', []) && resource.data.payStatus == 'verified'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+            && request.resource.data.status in ['Confirmed','Packed','Shipped','Delivered']);
+      allow delete: if isAdmin();
+    }
+    match /orderPrivate/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.buyerUid == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.buyerUid == request.auth.uid && request.resource.data.keys().hasOnly(['buyerUid','phone','wa']);
+      allow update, delete: if isAdmin();
+    }
+    match /utrs/{u} {
+      allow create: if notBlocked() && u.matches('[0-9]{12}') && request.resource.data.keys().hasOnly(['orderId','by','at']) && request.resource.data.by == request.auth.uid;
+      allow read, delete: if isAdmin();
+      allow update: if false;
+    }
+    match /payouts/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.sellerUid == request.auth.uid);
+      allow write: if isAdmin();
+    }
+    match /audit/{id} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
+    }
+    match /members/{id} {
+      allow read, delete: if isAdmin();
+      allow create, update: if notBlocked() && request.auth.uid == id && request.resource.data.keys().hasOnly(['name','joined','last','dev'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40;
+    }
+    match /blocks/{id} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == id);
+      allow write: if isAdmin();
+    }
+    match /refs/{code} {
+      allow read: if true;
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+      allow update: if request.auth != null && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+    }
+    match /refEvents/{dev} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['code','at','joined']) && request.resource.data.joined == false;
+      allow update: if request.auth != null && resource.data.joined == false && request.resource.data.joined == true && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['joined','uid']);
+    }
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /media/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    match /vault/{id} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if isAdmin() && request.resource.data.uid == request.auth.uid;
+      allow read, delete: if isAdmin();
+    }
+  }
+}

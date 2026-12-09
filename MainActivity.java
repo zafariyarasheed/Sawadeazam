@@ -16,6 +16,7 @@ import android.webkit.JavascriptInterface;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 
 public class MainActivity extends BridgeActivity {
@@ -69,14 +70,14 @@ public class MainActivity extends BridgeActivity {
       if (!sp.getBoolean("alarmAsked", false)) {
         sp.edit().putBoolean("alarmAsked", true).apply();
         if (!canExact()) {
-          askWhy("Azaan ke liye permission", "Sahi waqt par azaan bajane ke liye ‘Alarms & reminders’ ki permission chahiye. Agli screen par Sawad-e-Azam ko allow kar dijiye.", new Runnable() { public void run() { openAlarm(); } });
+          askWhy("Permission needed for Azaan", "To play the Azaan at the exact prayer time, Sawad-e-Azam needs the 'Alarms & reminders' permission. Please allow it on the next screen.", new Runnable() { public void run() { openAlarm(); } });
           return;
         }
       }
       if (!sp.getBoolean("batAsked", false)) {
         sp.edit().putBoolean("batAsked", true).apply();
         if (!batteryOk()) {
-          askWhy("Azaan ke liye permission", "App band hone par bhi azaan ke waqt par azaan bajane ke liye ye permission chahiye. Agli screen par ‘Allow’ dabaiye. Iska koi aur istemal nahi hai.", new Runnable() { public void run() { openBattery(); } });
+          askWhy("Permission needed for Azaan", "To play the Azaan on time even when the app is closed, it must be allowed to run in the background. This is used only for the Azaan. Tap Allow on the next screen.", new Runnable() { public void run() { openBattery(); } });
         }
       }
     } catch (Exception e) {
@@ -86,8 +87,8 @@ public class MainActivity extends BridgeActivity {
   private void askWhy(String t, String m, final Runnable go) {
     try {
       new AlertDialog.Builder(this).setTitle(t).setMessage(m).setCancelable(false)
-        .setPositiveButton("Theek hai", new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int w) { go.run(); } })
-        .setNegativeButton("Baad me", null).show();
+        .setPositiveButton("OK", new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int w) { go.run(); } })
+        .setNegativeButton("Later", null).show();
     } catch (Exception e) { go.run(); }
   }
 
@@ -177,6 +178,20 @@ public class MainActivity extends BridgeActivity {
           try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception e) { }
         }
       });
+    }
+
+    @JavascriptInterface
+    public String deviceKey() {
+      try {
+        String id = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        byte[] h = md.digest((id + "|sawad-admin").getBytes("UTF-8"));
+        StringBuilder sb = new StringBuilder();
+        for (byte b : h) sb.append(String.format("%02x", b));
+        return sb.toString();
+      } catch (Exception e) {
+        return "";
+      }
     }
 
     @JavascriptInterface

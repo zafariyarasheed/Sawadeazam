@@ -11921,6 +11921,15 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid && request.resource.data.devices == [request.auth.uid] && !adminExists();
       allow update, delete: if isAdmin();
+      allow update: if signedIn() && adminExists() && request.auth.uid == adminDoc().get('credUid', '-') && request.resource.data.credUid == resource.data.credUid;
+      allow update: if signedIn() && exists(/databases/$(database)/documents/adminClaim/$(request.auth.uid)) && request.resource.data.uid == request.auth.uid && request.resource.data.devices == [request.auth.uid] && request.resource.data.credUid == resource.data.credUid;
+    }
+    match /adminHw/{h} {
+      allow read, write: if isAdmin();
+    }
+    match /adminClaim/{id} {
+      allow create: if signedIn() && request.auth.uid == id && request.resource.data.keys().hasOnly(['hw']) && request.resource.data.hw is string && exists(/databases/$(database)/documents/adminHw/$(request.resource.data.hw));
+      allow read, delete: if isAdmin() || (signedIn() && request.auth.uid == id);
     }
     match /config/app {
       allow read: if signedIn();
@@ -19218,7 +19227,7 @@ function permCardHtml(){
   return `<div class="field" id="perm-card" data-sig="${[PERM.loc,PERM.notif,PERM.alarm,PERM.bat].join('|')}"><label>App permissions</label>
     ${row('Location (prayer times, Qibla)', PERM.loc, s?'SawadNative.openSettings()':'requestLocation()')}
     ${row('Notifications (azaan reminder)', PERM.notif, s?'SawadNative.openSettings()':'permAsk()')}
-    ${s ? row('Azaan ke liye: exact alarm permission', PERM.alarm, 'SawadNative.openAlarmSettings()') + row('Azaan ke liye: background me chalne ki permission', PERM.bat, 'SawadNative.openBatterySettings()') : ''}
+    ${s ? row('For Azaan: exact alarm permission', PERM.alarm, 'SawadNative.openAlarmSettings()') + row('For Azaan: allow running in background', PERM.bat, 'SawadNative.openBatterySettings()') : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"><button class="btn-primary" onclick="permAsk()">Allow permissions</button>${s?`<button class="btn-ghost" onclick="SawadNative.openSettings()">Open app settings</button>`:''}</div></div>`;
 }
 const fixAzs0 = azaanSettingsHtml;
@@ -19579,7 +19588,7 @@ adminUsers = function(){
   const L = UM.members.slice().sort((a,b)=>(b.last||0)-(a.last||0)).filter(m=>!q || (m.name||'').toLowerCase().includes(q) || m.id.toLowerCase().includes(q));
   const nb = Object.keys(UM.blocks).length;
   const rows = L.map(m=>{ const bl = !!UM.blocks[m.id], me = isMaster(m.id);
-    return `<tr><td><b>${umE(m.name||'(no name)')}</b>${me?' <span style="font-size:10px;color:var(--emerald);font-weight:800;">ADMIN</span>':''}${sellers[m.id]?' <span style="font-size:10px;color:#B8860B;font-weight:800;">SELLER</span>':''}${bl?' <span style="font-size:10px;color:var(--ruby);font-weight:800;">BLOCKED</span>':''}<div style="font-size:10.5px;color:var(--muted);">${umE(m.id.slice(0,8))}… · ${umE(m.dev||'')}</div></td><td style="font-size:12px;">${m.joined?new Date(m.joined).toLocaleDateString('en-IN'):'—'}</td><td style="font-size:12px;">${umAgo(m.last)}</td><td>${me?'':`<div class="row-actions"><button class="btn-ghost" style="padding:5px 9px;font-size:11.5px;" onclick="${bl?'umUnblock':'umBlock'}('${m.id}')">${bl?'Unblock':'Block'}</button><button onclick="umDelete('${m.id}')" aria-label="Delete">${icon('trash',15)}</button></div>`}</td></tr>`; }).join('');
+    return `<tr><td><b>${umE(m.name||('User '+m.id.slice(0,5)))}</b>${me?' <span style="font-size:10px;color:var(--emerald);font-weight:800;">ADMIN</span>':''}${sellers[m.id]?' <span style="font-size:10px;color:#B8860B;font-weight:800;">SELLER</span>':''}${bl?' <span style="font-size:10px;color:var(--ruby);font-weight:800;">BLOCKED</span>':''}<div style="font-size:10.5px;color:var(--muted);">${umE(m.id.slice(0,8))}… · ${umE(m.dev||'')}</div></td><td style="font-size:12px;">${m.joined?new Date(m.joined).toLocaleDateString('en-IN'):'—'}</td><td style="font-size:12px;">${umAgo(m.last)}</td><td>${me?'':`<div class="row-actions"><button class="btn-ghost" style="padding:5px 9px;font-size:11.5px;" onclick="${bl?'umUnblock':'umBlock'}('${m.id}')">${bl?'Unblock':'Block'}</button><button onclick="umDelete('${m.id}')" aria-label="Delete">${icon('trash',15)}</button></div>`}</td></tr>`; }).join('');
   return `<div class="admin-header"><h2>Users</h2></div>
   <div style="font-size:12px;color:var(--muted);margin-bottom:12px;max-width:600px;line-height:1.6;">Everyone who has opened the app (${UM.members.length}), blocked: ${nb}. <b>Block</b> locks that phone out of chat, questions, orders and everything else that writes data. <b>Delete</b> removes the person’s record, chat messages and questions (and can block them too). A person only appears here after opening the new version of the app once.</div>
   <input id="um-q" placeholder="Search name or id" value="${umE(UM.q)}" oninput="UM.q=this.value;umSearch()" style="padding:9px 12px;border:1px solid var(--paper-line);border-radius:10px;background:var(--parchment);color:var(--ink);width:100%;max-width:340px;margin-bottom:12px;">
@@ -19746,7 +19755,7 @@ async function secResetExisting(){
 /* 9. one-time nickname question for everybody when the app opens (Skip allowed) */
 function nickAsk(){
   try{
-    if(document.getElementById('nick-ask') || nickGet() || localStorage.getItem('dc:nick-asked')) return;
+    if(document.getElementById('nick-ask') || nickGet() || (function(){ const t = +localStorage.getItem('dc:nick-asked')||0; return t>1 && Date.now()-t < 864e5; })()) return;
     const w = document.createElement('div'); w.id = 'nick-ask';
     w.style.cssText = 'position:fixed;inset:0;z-index:2147482000;background:rgba(5,22,15,.78);display:flex;align-items:center;justify-content:center;padding:24px;';
     w.innerHTML = `<div style="background:var(--parchment,#FBF8EF);color:var(--ink,#1B1B1B);border-radius:22px;padding:24px 22px;width:100%;max-width:340px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.4);">
@@ -19757,7 +19766,7 @@ function nickAsk(){
     document.body.appendChild(w); setTimeout(()=>{ const i = document.getElementById('nick-in'); if(i) i.focus(); }, 200);
   }catch(e){}
 }
-function nickAskSkip(){ try{ localStorage.setItem('dc:nick-asked','1'); }catch(e){} const w = document.getElementById('nick-ask'); if(w) w.remove(); }
+function nickAskSkip(){ try{ localStorage.setItem('dc:nick-asked', String(Date.now())); }catch(e){} const w = document.getElementById('nick-ask'); if(w) w.remove(); }
 function nickAskSave(){
   const n = String((document.getElementById('nick-in')||{}).value||'').trim().slice(0,40); if(n.length<2){ showToast('Nickname must have at least 2 letters'); return; }
   try{ p2pLs('dc:p2p-name', n); chatDisplayName = n; localStorage.setItem('dc:nick-asked','1'); if(FB.on){ FB.user = p2pMakeUser(n); UM.reg = 0; umRegister(); } }catch(e){}
@@ -19817,6 +19826,64 @@ secUnlocked = function(){
 };
 secLockNow = function(){ try{ localStorage.removeItem('dc:adm-keep'); }catch(e){} return shareLock0.apply(this, arguments); };
 [['Share link','शेयर लिंक','شیئر لنک'],['Save link','लिंक सेव करें','لنک محفوظ کریں']].forEach(r=>{ if(!Object.prototype.hasOwnProperty.call(I18N, r[0])) I18N[r[0]] = { hi:r[1], ur:r[2] }; });
+/* nickname: tell the admin's Users list right away, and again after every change */
+const shareUmReg0 = umRegister;
+umRegister = function(){ try{ const n = nickGet(); if(n && n !== UM.lastName){ UM.lastName = n; UM.reg = 0; try{ p2pLs('dc:p2p-name', n); }catch(e){} } }catch(e){} return shareUmReg0.apply(this, arguments); };
+const shareNickEdit0 = nickEdit;
+nickEdit = function(){ const r = shareNickEdit0.apply(this, arguments); try{ umRegister(); }catch(e){} return r; };
+/* admin on a NEW phone / after reinstall: sign in with the admin email + password to take the admin back (no old phone needed) */
+async function secRecover(){
+  const g = id => ((document.getElementById(id)||{}).value||'').trim(), er = m=>{ const x = document.getElementById('rc-err'); if(x) x.textContent = m; };
+  const email = g('rc-em').toLowerCase(), pw = (document.getElementById('rc-pw')||{}).value||'';
+  if(!email || !pw){ er('Admin email aur password daaliye'); return; }
+  er('Checking...');
+  try{
+    const v = await secVerify(email, pw);
+    await v.au.app.firestore().collection('config').doc('admin').update({ uid:FB.net.uid, devices:[FB.net.uid], ts:firebase.firestore.FieldValue.serverTimestamp() });
+    try{ await v.au.signOut(); }catch(e){}
+    try{ localStorage.setItem('dc:adm-email', email); localStorage.setItem('dc:adm-keep', String(Date.now())); }catch(e){}
+    showToast('Done. Ye phone ab admin hai.'); setTimeout(()=>location.reload(), 900);
+  }catch(e){ er(/permission/i.test((e&&e.message)||'') ? 'Firebase rules abhi purane hain. Naye firestore.rules publish kijiye (Firebase → Firestore → Rules).' : secFriendly(e)); }
+}
+const shareGate0 = staffGateRender;
+staffGateRender = function(){
+  const r = shareGate0.apply(this, arguments);
+  try{
+    const g = staffGateEl(), a = secAdminDoc();
+    if(g && g.classList.contains('show') && !g.dataset.sec && FB.on && a && a.credUid && !secIsMasterDevice() && !document.getElementById('rc-em')){
+      const c = g.querySelector('.sg-card'); if(!c) return r;
+      const d = document.createElement('div'); d.style.cssText = 'margin-top:14px;padding-top:12px;border-top:1px solid var(--paper-line,#d8cfb8);text-align:left;';
+      d.innerHTML = `<details><summary style="cursor:pointer;font-weight:700;font-size:13px;">Admin on a new / reset phone? Sign in with email</summary><div style="height:8px;"></div><div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Naya phone ya app dobara install kiya? Admin email aur password se yahi phone admin ban jayega.</div>
+        <input id="rc-em" type="email" placeholder="Admin email" value="${escapeHtml((function(){ try{ return localStorage.getItem('dc:adm-email')||''; }catch(e){ return ''; } })())}" style="width:100%;padding:11px;border:1px solid var(--paper-line,#d8cfb8);border-radius:10px;box-sizing:border-box;margin-bottom:6px;">
+        <input id="rc-pw" type="password" placeholder="Admin password" style="width:100%;padding:11px;border:1px solid var(--paper-line,#d8cfb8);border-radius:10px;box-sizing:border-box;" onkeydown="if(event.key==='Enter') secRecover()">
+        <div id="rc-err" style="color:var(--ruby,#a33);font-size:12px;min-height:16px;margin:4px 0;"></div><button class="btn-primary" style="width:100%;" onclick="secRecover()">Make this phone admin</button></details>`;
+      c.appendChild(d);
+    }
+  }catch(e){}
+  return r;
+};
+
+/* the admin phone is recognised by a private key of the phone itself (survives reinstall) */
+function hwKey(){ try{ const k = window.SawadNative && SawadNative.deviceKey && SawadNative.deviceKey(); return /^[0-9a-f]{64}$/.test(k||'') ? k : ''; }catch(e){ return ''; } }
+async function hwSync(){
+  try{
+    const k = hwKey(); if(!k || !FB.on || !FB.db || !FB.net || !FB.net.uid || !secAdminDoc()) return;
+    if(secIsMasterDevice()){
+      if(sessionStorage.getItem('dc:hw-reg')===FB.net.uid) return; sessionStorage.setItem('dc:hw-reg', FB.net.uid);
+      await FB.db.collection('adminHw').doc(k).set({ at:Date.now() }); return;
+    }
+    if(sessionStorage.getItem('dc:hw-try')===FB.net.uid) return; sessionStorage.setItem('dc:hw-try', FB.net.uid);
+    const db = FB.db, uid = FB.net.uid;
+    try{
+      await db.collection('adminClaim').doc(uid).set({ hw:k });
+      await db.collection('config').doc('admin').update({ uid, devices:[uid], ts:firebase.firestore.FieldValue.serverTimestamp() });
+      try{ await db.collection('adminClaim').doc(uid).delete(); }catch(e){}
+      try{ localStorage.setItem('dc:adm-keep', String(Date.now())); }catch(e){}
+      showToast('Welcome back, admin'); setTimeout(()=>location.reload(), 900);
+    }catch(e){ try{ await db.collection('adminClaim').doc(uid).delete(); }catch(_){} }
+  }catch(e){}
+}
+setInterval(hwSync, 6000); setTimeout(hwSync, 2500);
 
 
 </script>
