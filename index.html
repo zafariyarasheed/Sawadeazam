@@ -19727,6 +19727,44 @@ screenHome = function(){
   return h;
 };
 
+/* 8. forgot the password of an email that already has an account: send the reset link from the admin card */
+async function secResetExisting(){
+  const email = secVal('sec-em').toLowerCase(); if(!/^\S+@\S+\.\S+$/.test(email)){ secSet('Type the email above first'); return; }
+  try{ const au = await secAuth(); await au.sendPasswordResetEmail(email); secSet('', 'Reset link sent to '+email+'. Open it, set a new password, then come back and use that password here.'); showToast('Reset link sent. Check your email (and Spam).'); }
+  catch(e){ secSet(secFriendly(e)); }
+}
+(function(){
+  const __c2 = fbAdminCardHtml;
+  fbAdminCardHtml = function(){
+    let h = __c2.apply(this, arguments);
+    if(h.indexOf('Create admin &amp; lock this phone')>=0 && h.indexOf('secResetExisting')<0){
+      h = h.replace(/(<button class="btn-primary" onclick="secCreateClaim\(\)">[^<]*<\/button>)/, `$1<div style="margin-top:12px;font-size:12.5px;line-height:1.7;"><a href="#" onclick="secResetExisting();return false;" style="color:var(--emerald);font-weight:700;">This email was used before and I forgot its password → send reset link</a><br><span style="color:var(--muted);">Or simply use a NEW email. With Gmail you can add +admin: <b>yourname+admin@gmail.com</b> is a new account but the mail still comes to your same inbox.</span></div>`);
+    }
+    return h;
+  };
+})();
+/* 9. one-time nickname question for everybody when the app opens (Skip allowed) */
+function nickAsk(){
+  try{
+    if(document.getElementById('nick-ask') || nickGet() || localStorage.getItem('dc:nick-asked')) return;
+    const w = document.createElement('div'); w.id = 'nick-ask';
+    w.style.cssText = 'position:fixed;inset:0;z-index:2147482000;background:rgba(5,22,15,.78);display:flex;align-items:center;justify-content:center;padding:24px;';
+    w.innerHTML = `<div style="background:var(--parchment,#FBF8EF);color:var(--ink,#1B1B1B);border-radius:22px;padding:24px 22px;width:100%;max-width:340px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.4);">
+      <div style="font-size:30px;">\u{1F44B}</div><h2 style="margin:6px 0 4px;font-size:20px;">Assalamu Alaikum</h2><div style="font-size:13.5px;color:var(--muted,#6b6b6b);line-height:1.6;margin-bottom:14px;">What should we call you? Your nickname will show on your screen.</div>
+      <input id="nick-in" maxlength="40" placeholder="Your nickname" style="width:100%;padding:12px 14px;border:1px solid var(--paper-line,#d8cfb8);border-radius:12px;background:#fff;font-size:15px;box-sizing:border-box;" onkeydown="if(event.key==='Enter') nickAskSave()">
+      <button class="btn-primary" style="width:100%;margin-top:12px;padding:13px;" onclick="nickAskSave()">Save</button>
+      <button onclick="nickAskSkip()" style="border:0;background:none;color:var(--muted,#6b6b6b);margin-top:8px;padding:8px;font-size:13px;cursor:pointer;">Skip for now</button></div>`;
+    document.body.appendChild(w); setTimeout(()=>{ const i = document.getElementById('nick-in'); if(i) i.focus(); }, 200);
+  }catch(e){}
+}
+function nickAskSkip(){ try{ localStorage.setItem('dc:nick-asked','1'); }catch(e){} const w = document.getElementById('nick-ask'); if(w) w.remove(); }
+function nickAskSave(){
+  const n = String((document.getElementById('nick-in')||{}).value||'').trim().slice(0,40); if(n.length<2){ showToast('Nickname must have at least 2 letters'); return; }
+  try{ p2pLs('dc:p2p-name', n); chatDisplayName = n; localStorage.setItem('dc:nick-asked','1'); if(FB.on){ FB.user = p2pMakeUser(n); UM.reg = 0; umRegister(); } }catch(e){}
+  const w = document.getElementById('nick-ask'); if(w) w.remove(); showToast('Welcome, '+n); renderApp();
+}
+setTimeout(()=>{ const t = setInterval(()=>{ try{ const sp = document.getElementById('splash'); const hidden = !sp || getComputedStyle(sp).display==='none' || sp.classList.contains('hide') || sp.classList.contains('gone') || !document.getElementById('splash'); const wel = document.getElementById('welcome'); if(hidden && !(wel && wel.classList.contains('show'))){ clearInterval(t); setTimeout(nickAsk, 600); } }catch(e){ clearInterval(t); } }, 700); }, 1500);
+
 function adminSetupOpen(){}
 
 
