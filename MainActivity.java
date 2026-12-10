@@ -92,6 +92,54 @@ public class MainActivity extends BridgeActivity {
     } catch (Exception e) { go.run(); }
   }
 
+  private android.hardware.SensorManager cSm;
+  private volatile float cHeading = -1f;
+  private volatile float cDecl = 0f;
+  private boolean cOn = false;
+  private final android.hardware.SensorEventListener cL = new android.hardware.SensorEventListener() {
+    public void onSensorChanged(android.hardware.SensorEvent ev) {
+      try {
+        float[] r = new float[9];
+        android.hardware.SensorManager.getRotationMatrixFromVector(r, ev.values);
+        float e;
+        float n;
+        if (Math.abs(r[8]) > 0.6f) { e = r[1]; n = r[4]; } else { e = -r[2]; n = -r[5]; }
+        double h = Math.toDegrees(Math.atan2(e, n)) + cDecl;
+        cHeading = (float) (((h % 360.0) + 360.0) % 360.0);
+      } catch (Exception ex) { }
+    }
+    public void onAccuracyChanged(android.hardware.Sensor sensor, int accuracy) { }
+  };
+
+  private boolean cStart() {
+    try {
+      if (cSm == null) cSm = (android.hardware.SensorManager) getSystemService(Context.SENSOR_SERVICE);
+      android.hardware.Sensor s = cSm == null ? null : cSm.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR);
+      if (s == null) return false;
+      if (!cOn) {
+        cHeading = -1f;
+        cSm.registerListener(cL, s, android.hardware.SensorManager.SENSOR_DELAY_GAME);
+        cOn = true;
+      }
+      return true;
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  private void cStop() {
+    try {
+      if (cSm != null && cOn) cSm.unregisterListener(cL);
+    } catch (Exception e) { }
+    cOn = false;
+  }
+
+  @Override
+  public void onPause() {
+    super.onPause();
+    cStop();
+  }
+
   private boolean hasLoc() {
     return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
@@ -178,6 +226,28 @@ public class MainActivity extends BridgeActivity {
           try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception e) { }
         }
       });
+    }
+
+    @JavascriptInterface
+    public boolean compassStart() {
+      return cStart();
+    }
+
+    @JavascriptInterface
+    public void compassStop() {
+      cStop();
+    }
+
+    @JavascriptInterface
+    public float compassHeading() {
+      return cHeading;
+    }
+
+    @JavascriptInterface
+    public void compassSetLoc(double lat, double lon) {
+      try {
+        cDecl = new android.hardware.GeomagneticField((float) lat, (float) lon, 0f, System.currentTimeMillis()).getDeclination();
+      } catch (Exception e) { }
     }
 
     @JavascriptInterface
