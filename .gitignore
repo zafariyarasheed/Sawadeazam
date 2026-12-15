@@ -6,4 +6,3 @@
 .env.*
 serviceAccount*.json
 node_modules/
-qa_work/

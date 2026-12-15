@@ -5146,13 +5146,14 @@ function azEnsureEl(){
 let _azUnlocked = false;
 function azUnlock(){
   primeAdhanAudio();
-  if(_azUnlocked) return; _azUnlocked = true;
-  try{   // one silent play inside a user tap lets the browser allow the azaan later without a tap
-    const el = azEnsureEl(); el.muted = true;
-    el.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAABErAAABAAgAZGF0YQAAAAA=';
-    const p = el.play(); if(p && p.then) p.then(()=>{ el.pause(); el.muted = false; }).catch(()=>{ el.muted = false; });
-  }catch(e){}
   azWakeSync();
+  if(_azUnlocked) return;
+  try{   // one silent play inside a real tap lets the browser allow the azaan later without a tap; retried on every tap until it works
+    const el = azEnsureEl(); if(el.currentSrc && !el.paused) return; el.muted = true;
+    el.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAABErAAABAAgAZGF0YQAAAAA=';
+    const p = el.play(); if(p && p.then) p.then(()=>{ _azUnlocked = true; el.pause(); el.muted = false; }).catch(()=>{ el.muted = false; });
+    else _azUnlocked = true;
+  }catch(e){}
 }
 async function azWakeSync(){
   try{
@@ -5162,7 +5163,7 @@ async function azWakeSync(){
   }catch(e){}
 }
 document.addEventListener('visibilitychange', azWakeSync);
-['pointerdown','touchend','keydown'].forEach(ev=>document.addEventListener(ev, azUnlock, { once:true, passive:true }));
+['click','touchend','pointerup','keydown'].forEach(ev=>document.addEventListener(ev, azUnlock, { passive:true }));
 function azShowOverlay(name, needTap){
   azHideOverlay();
   const ov = document.createElement('div'); ov.id = 'az-ov';
@@ -5287,7 +5288,7 @@ function startPrayerAlertChecker(){
         const key = day+'-'+p.name;
         if(prayerFired[key]) return;
         const late = nowM - parseTimeToMinutes(p.time);
-        if(late>=0 && late<=1){ prayerFired[key] = true; azFire(p.name); }
+        if(late>=0 && late<=2){ prayerFired[key] = true; azFire(p.name); }
       });
     }catch(e){}
   }, 2000);
@@ -9526,6 +9527,7 @@ const ADMIN_NAV = [
   { id:'banners', label:'Banners', ic:'sun' },
   { id:'prayertimes', label:'Prayer times', ic:'clock' },
   { id:'azaan', label:'Azaan', ic:'bell' },
+  { id:'taj', label:'Taajushshariah', ic:'book' },
   { id:'shop', label:'Shop', ic:'bag' },
   { id:'travel', label:'Tours & Travel', ic:'plane' },
   { id:'tools', label:'Islamic Toolkit', ic:'calculator' },
@@ -9562,6 +9564,7 @@ function renderAdmin(){
   else if(adminSection==='banners') html = adminBanners();
   else if(adminSection==='prayertimes') html = adminPrayerTimes();
   else if(adminSection==='azaan') html = adminAzaan();
+  else if(adminSection==='taj') html = adminTaj();
   else if(adminSection==='shop') html = adminShop();
   else if(adminSection==='travel') html = adminTravel();
   else if(adminSection==='tools') html = adminTools();
@@ -17564,15 +17567,63 @@ const AB_TTS_V = {
   google:{ ur:['ur-IN-Wavenet-A','ur-IN-Wavenet-B','ur-IN'], hi:['hi-IN-Neural2-A','hi-IN-Neural2-B','hi-IN'], en:['en-IN-Neural2-A','en-IN-Neural2-B','en-IN'], ar:['ar-XA-Wavenet-A','ar-XA-Wavenet-B','ar-XA'] }
 };
 function abTts(){ const t = (DATA.settings||{}).abTts; return t && t.key && t.prov ? t : null; }
+function abGrp(P, from){
+  const t = abTts(); if(!t || t.prov!=='gemini') return [from];
+  const out = [from]; let n = abSay(P.sents[from], P.book.lang).length;
+  while(out.length<4){ const j = from+out.length; if(j>=P.sents.length) break; const l = abSay(P.sents[j], P.book.lang).length; if(n+l>420) break; out.push(j); n += l; }
+  return out;
+}
 function abPremium(P){ return !!abTts() && !P.premiumFailed && (P.engine==='premium' || P.engine==='auto'); }
 const AB_AUD = { map:new Map() };
+/* ---------- Gemini voice (Google AI Studio key) - used only for the listen / QR reader; PDF + QR creation is not touched ---------- */
+const AB_GEM = { ok:null };
+const AB_GEM_VOICES = ['Charon','Orus','Fenrir','Puck','Algenib','Achird','Kore','Aoede','Leda','Zephyr','Sulafat','Gacrux'];
+function abPcmWav(pcm, rate){
+  const n = pcm.length, b = new ArrayBuffer(44+n), d = new DataView(b), w = (o,t)=>{ for(let i=0;i<t.length;i++) d.setUint8(o+i, t.charCodeAt(i)); };
+  w(0,'RIFF'); d.setUint32(4,36+n,true); w(8,'WAVE'); w(12,'fmt '); d.setUint32(16,16,true); d.setUint16(20,1,true); d.setUint16(22,1,true); d.setUint32(24,rate,true); d.setUint32(28,rate*2,true); d.setUint16(32,2,true); d.setUint16(34,16,true); w(36,'data'); d.setUint32(40,n,true);
+  new Uint8Array(b, 44).set(pcm); return new Uint8Array(b);
+}
+function abB64(s){ const bin = atob(s), u = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i); return u; }
+const abWait = ms=>new Promise(r=>setTimeout(r, ms));
+async function abGemini(text, k){
+  const voice = k.voice || (k.gender==='female' ? 'Kore' : 'Charon');
+  const models = [k.model||'gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-2.5-flash-preview-tts'].filter((m,i,a)=>m && a.indexOf(m)===i);
+  const combos = []; models.forEach(m=>[0,1].forEach(f=>combos.push([m,f])));
+  if(AB_GEM.ok && AB_GEM.ok[0]===models[0]){ const i = combos.findIndex(c=>c[0]===AB_GEM.ok[0] && c[1]===AB_GEM.ok[1]); if(i>0) combos.unshift(combos.splice(i,1)[0]); }
+  let last = 'Gemini failed';
+  for(const [m, f] of combos){
+    const vc = f===0 ? { voice:voice } : { prebuiltVoiceConfig:{ voiceName:voice } };
+    const body = JSON.stringify({ contents:[{ role:'user', parts:[{ text }] }], generationConfig:{ responseModalities:['AUDIO'], speechConfig:{ voiceConfig:vc } } });
+    for(let at=0; at<2; at++){
+      let r; try{ r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(m)+':generateContent?key='+encodeURIComponent(k.key), { method:'POST', headers:{ 'Content-Type':'application/json' }, body }); }
+      catch(e){ throw new Error('No internet / blocked'); }
+      if(r.ok){
+        const j = await r.json(), part = (((j.candidates||[])[0]||{}).content||{}).parts||[], ad = (part.find(x=>x.inlineData||x.inline_data)||{}), id = ad.inlineData||ad.inline_data;
+        if(!id || !id.data){ last = 'Gemini sent no audio'; if(at===0){ await abWait(600); continue; } break; }
+        AB_GEM.ok = [m, f]; const u = abB64(id.data);
+        if(u[0]===0x52 && u[1]===0x49 && u[2]===0x46 && u[3]===0x46) return u;                 // already a WAV
+        const mm = /rate=(\d+)/.exec(id.mimeType||id.mime_type||''); return abPcmWav(u, mm ? +mm[1] : 24000);
+      }
+      let msg = ''; try{ msg = ((await r.json()).error||{}).message||''; }catch(e){}
+      last = 'Gemini '+r.status+(msg ? ': '+msg.slice(0,120) : '');
+      if(r.status===401 || r.status===403) throw new Error('Gemini key rejected ('+r.status+') - check the key / API access');
+      if(r.status===429){ if(at===0){ await abWait(2200); continue; } throw new Error('Gemini limit reached (429) - wait a minute or enable billing'); }
+      if(r.status>=500){ if(at===0){ await abWait(1000); continue; } break; }
+      break;                                                                                  // 400 / 404: try the next model / request format
+    }
+  }
+  throw new Error(last);
+}
+
 async function abFetchAudio(text, lang){
-  const k = abTts(); if(!k) throw new Error('no key'); const key = k.prov+'|'+k.gender+'|'+lang+'|'+text;
+  const k = abTts(); if(!k) throw new Error('no key'); const key = k.prov+'|'+k.gender+'|'+(k.voice||'')+'|'+(k.model||'')+'|'+lang+'|'+text;
   if(AB_AUD.map.has(key)) return AB_AUD.map.get(key);
-  const v = (AB_TTS_V[k.prov]||{})[lang] || AB_TTS_V[k.prov].en, vi = k.gender==='male' ? 1 : 0;
+  const v = (AB_TTS_V[k.prov]||{})[lang] || (AB_TTS_V[k.prov]||{}).en || [], vi = k.gender==='female' ? 0 : 1;
   const pr = (async()=>{
     let blob;
-    if(k.prov==='azure'){
+    if(k.prov==='gemini'){
+      blob = new Blob([await abGemini(text, k)], { type:'audio/wav' });
+    } else if(k.prov==='azure'){
       const r = await fetch('https://'+(k.region||'centralindia')+'.tts.speech.microsoft.com/cognitiveservices/v1', { method:'POST', headers:{ 'Ocp-Apim-Subscription-Key':k.key, 'Content-Type':'application/ssml+xml', 'X-Microsoft-OutputFormat':'audio-24khz-48kbitrate-mono-mp3' }, body:'<speak version="1.0" xml:lang="'+v[2]+'"><voice name="'+v[vi]+'">'+text.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</voice></speak>' });
       if(!r.ok) throw new Error('Azure '+r.status); blob = await r.blob();
     } else {
@@ -17587,27 +17638,30 @@ async function abFetchAudio(text, lang){
 }
 function abSaveTts(){
   DATA.settings = DATA.settings||{}; const g = id=>(document.getElementById(id)||{}).value||'';
-  DATA.settings.abTts = g('tts-key').trim() ? { prov:g('tts-prov'), key:g('tts-key').trim(), region:g('tts-region').trim()||'centralindia', gender:g('tts-gender') } : null;
-  persistData(); showToast(DATA.settings.abTts ? 'Premium voice saved' : 'Premium voice turned off'); renderAdmin();
+  DATA.settings.abTts = g('tts-key').trim() ? { prov:g('tts-prov'), key:g('tts-key').trim(), region:g('tts-region').trim()||'centralindia', gender:g('tts-gender'), voice:g('tts-gvoice'), model:g('tts-gmodel').trim() } : null;
+  persistData(); showToast(DATA.settings.abTts ? (DATA.settings.abTts.prov==='gemini' ? 'Gemini voice saved' : 'Premium voice saved') : 'Premium voice turned off'); renderAdmin();
 }
 async function abTtsTest(){
   abSaveTts(); const k = abTts(); if(!k){ return; }
   const L = (document.getElementById('tts-lang')||{}).value||'ur', T = { ur:'السلام علیکم، یہ آپ کی کتاب کی آواز کا نمونہ ہے۔', hi:'अस्सलामु अलैकुम, यह आपकी किताब की आवाज़ का नमूना है।', en:'Assalamu alaikum, this is a sample of your book voice.', ar:'السلام عليكم، هذا نموذج لصوت كتابك.' };
-  try{ showToast('Loading sample...'); const u = await abFetchAudio(T[L], L); new Audio(u).play(); }catch(e){ showToast('Test failed: '+(e.message||e)+' - check the key, region and that the Text-to-Speech API is enabled'); }
+  try{ showToast('Loading sample...'); const u = await abFetchAudio(T[L], L); new Audio(u).play(); }catch(e){ showToast('Test failed: '+(e.message||e)+' - check the key'+((k.prov==='gemini')?' (Gemini key from Google AI Studio)':', region and that the Text-to-Speech API is enabled')); }
 }
 function abSkipSave(){ DATA.settings = DATA.settings||{}; DATA.settings.abSkip = (document.getElementById('ab-skip').value||'').trim(); persistData(); showToast('Saved'); }
 function abSetSkip(id, v){ const b = abBook(id); if(!b) return; b.skip = String(v||'').trim(); persistData(); showToast(b.skip ? 'These pages will be skipped' : 'No pages skipped'); }
 function abTtsCard(inp, card){
-  const k = (DATA.settings||{}).abTts||{};
-  return card('5. Premium voice (best quality)', `<div style="font-size:12.5px;color:var(--muted);line-height:1.7;margin-bottom:8px;">Natural human-like Urdu / Hindi / English / Arabic voices. Create a free key at <b>Azure Speech</b> (500,000 characters free per month) or <b>Google Cloud Text-to-Speech</b>, then paste it here. When set, listeners use it automatically.</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;"><select id="tts-prov" style="${inp}flex:1;min-width:130px;"><option value="azure" ${k.prov==='azure'?'selected':''}>Azure Speech</option><option value="google" ${k.prov==='google'?'selected':''}>Google Cloud TTS</option></select>
-    <select id="tts-gender" style="${inp}flex:1;min-width:110px;"><option value="female" ${k.gender!=='male'?'selected':''}>Female voice</option><option value="male" ${k.gender==='male'?'selected':''}>Male voice</option></select></div>
-    <input id="tts-key" style="${inp}" placeholder="Paste the API key" value="${escapeHtml(k.key||'')}">
+  const k = (DATA.settings||{}).abTts||{}, gem = !k.prov || k.prov==='gemini';
+  return card('5. Premium voice (best quality)', `<div style="font-size:12.5px;color:var(--muted);line-height:1.7;margin-bottom:8px;">Natural human-like voice for the QR / Listen reader. <b>Gemini</b> (recommended): get a key from <b>Google AI Studio</b> (aistudio.google.com/apikey) and paste it here. Azure Speech and Google Cloud TTS also work. When a key is set, listeners use it automatically. Only the book text is read - never images.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;"><select id="tts-prov" style="${inp}flex:1;min-width:130px;"><option value="gemini" ${gem?'selected':''}>Gemini (Google AI Studio)</option><option value="azure" ${k.prov==='azure'?'selected':''}>Azure Speech</option><option value="google" ${k.prov==='google'?'selected':''}>Google Cloud TTS</option></select>
+    <select id="tts-gender" style="${inp}flex:1;min-width:110px;"><option value="male" ${k.gender!=='female'?'selected':''}>Male voice</option><option value="female" ${k.gender==='female'?'selected':''}>Female voice</option></select></div>
+    <input id="tts-key" style="${inp}" placeholder="Paste the API key (Gemini / Azure / Google)" value="${escapeHtml(k.key||'')}">
+    <div style="font-size:12px;color:var(--muted);margin:2px 0 4px;">Gemini only:</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;"><select id="tts-gvoice" style="${inp}flex:1;min-width:130px;"><option value="" ${!k.voice?'selected':''}>Auto (Male: Charon)</option>${AB_GEM_VOICES.map(v=>`<option value="${v}" ${k.voice===v?'selected':''}>${v}</option>`).join('')}</select>
+    <input id="tts-gmodel" style="${inp}flex:1;min-width:150px;" placeholder="Model (blank = gemini-3.8-flash-tts)" value="${escapeHtml(k.model||'')}"></div>
     <input id="tts-region" style="${inp}" placeholder="Azure region (e.g. centralindia, eastus) - Azure only" value="${escapeHtml(k.region||'')}">
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><button class="btn-primary" onclick="abSaveTts()">Save</button><select id="tts-lang" style="${inp}width:auto;margin:6px 0 10px;"><option value="ur">Urdu</option><option value="hi">Hindi</option><option value="en">English</option><option value="ar">Arabic</option></select><button class="btn-ghost" onclick="abTtsTest()">▶ Test voice</button></div>
-    <div class="qv-warn" style="margin:8px 0 0;">Anyone who inspects the app can see this key. In Google Cloud / Azure, restrict it to your website address and set a spending limit. Leave the key empty to turn this off.</div>`);
+    <div class="qv-warn" style="margin:8px 0 0;">Anyone who inspects the app can see this key. In Google AI Studio / Cloud, restrict it to your website address and set a spending limit. Leave the key empty to turn this off.</div>`);
 }
-function abPFail(P, my){ if(AB.P===P && my===P.tok && P.playing){ P.premiumFailed = true; P.audio = null; showToast('Premium voice failed (key, internet or limit) - using the normal voice'); abSpeak(); } }
+function abPFail(P, my, e){ if(AB.P===P && my===P.tok && P.playing){ P.premiumFailed = true; P.audio = null; showToast('Premium voice failed ('+((e&&e.message)||'key, internet or limit')+') - using the normal voice'); abSpeak(); } }
 function abOnline(P){ return P.engine==='online' || (P.engine!=='phone' && (!window.speechSynthesis || abNoVoice(P.book.lang))); }
 function abVScore(v){ const n = (v.name||'').toLowerCase(); let s = 0; if(/neural|natural|premium|enhanced|wavenet|studio/.test(n)) s += 6; if(/google/.test(n)) s += 3; if(/microsoft/.test(n)) s += 2; if(v.localService===false) s += 1; if(/compact|espeak|festival/.test(n)) s -= 4; return s; }
 function abVoiceList(lang){ const code = (AB_LANG[lang]||'en').slice(0,2).toLowerCase(); return (window.speechSynthesis ? speechSynthesis.getVoices() : []).filter(v=>(v.lang||'').toLowerCase().startsWith(code)).sort((a,b)=>abVScore(b)-abVScore(a)); }
@@ -17635,16 +17689,20 @@ function abSpeak(){
   }
   if(P.sleepAt && Date.now()>P.sleepAt){ P.sleepAt = 0; P.sleep = 0; abPause(); abCtl(); showToast('Sleep timer finished'); return; }
   if(abPremium(P)){
-    const my = P.tok, t0 = Date.now(), txt = abSay(P.sents[P.si], P.book.lang).trim(), nxt = P.sents[P.si+1];
+    const my = P.tok, t0 = Date.now(), from = P.si, gem = abTts().prov==='gemini', grp = abGrp(P, from), L = P.book.lang;
+    const txtOf = g=>g.map(j=>abSay(P.sents[j], L).trim()).filter(Boolean).join(' ').slice(0,gem?1200:900);
+    const nfrom = from+grp.length, ngrp = nfrom<P.sents.length ? abGrp(P, nfrom) : null;
     abHi(); abWake(true); abMedia();
-    abFetchAudio(txt.slice(0,900), P.book.lang).then(url=>{
+    abFetchAudio(txtOf(grp), L).then(url=>{
       if(!(AB.P===P && my===P.tok && P.playing)) return;
-      if(nxt) abFetchAudio(abSay(nxt, P.book.lang).trim().slice(0,900), P.book.lang).catch(()=>{});
+      if(ngrp) abFetchAudio(txtOf(ngrp), L).catch(()=>{});
       const a = new Audio(url); a.playbackRate = Math.min(2, Math.max(0.5, P.rate)); P.audio = a;
-      a.onended = ()=>{ if(AB.P===P && my===P.tok && P.playing){ abTick((Date.now()-t0)/1000); P.si++; abSpeak(); } };
+      if(grp.length>1){ const lens = grp.map(j=>abSay(P.sents[j], L).length+1), tot = lens.reduce((x,y)=>x+y,0);
+        a.ontimeupdate = ()=>{ if(!(AB.P===P && my===P.tok && P.playing) || !a.duration) return; let f = a.currentTime/a.duration*tot, i = 0; while(i<lens.length-1 && f>=lens[i]){ f -= lens[i]; i++; } if(P.si!==from+i){ P.si = from+i; abHi(); } }; }
+      a.onended = ()=>{ if(AB.P===P && my===P.tok && P.playing){ abTick((Date.now()-t0)/1000); P.si = nfrom; abSpeak(); } };
       a.onerror = ()=>abPFail(P, my);
       const pr = a.play(); if(pr && pr.catch) pr.catch(()=>abPFail(P, my));
-    }).catch(()=>abPFail(P, my));
+    }).catch(e=>abPFail(P, my, e));
     return;
   }
   if(abOnline(P)){
@@ -17991,20 +18049,21 @@ function natPrayerTimes(day){   // [{name, at:Date}] for one day, using the same
 }
 async function natSchedule(force){
   const LN = natLN(); if(!LN) return;
-  if(!force && Date.now()-NAT.last < 20000) return; NAT.last = Date.now();
+  if(!force && Date.now()-NAT.last < 20000) return; if(NAT.busy){ NAT.again = true; return; } NAT.busy = true; NAT.last = Date.now();
   try{
     let p = await LN.checkPermissions(); if(p.display!=='granted'){ p = await LN.requestPermissions(); }
     NAT.perm = p.display; if(p.display!=='granted'){ NAT.msg = 'Notifications are blocked. Allow them in phone Settings > Apps > this app > Notifications.'; return; }
     try{ if(LN.checkExactNotificationSetting){ const e = await LN.checkExactNotificationSetting(); NAT.exact = e.exact_alarm; } }catch(e){}
     if(NAT.sound===null){ try{ const r = await fetch('native.json'); NAT.sound = !!(await r.json()).azaan; }catch(e){ NAT.sound = false; } }
     try{ await LN.createChannel({ id:NAT.sound?'azaan2':'azaan', name:'Azaan / prayer time', description:'Prayer time reminders', importance:5, visibility:1, vibration:true, lights:true, ...(NAT.sound?{ sound:'azaan.mp3' }:{}) }); }catch(e){}
-    const pend = await LN.getPending(); if(pend.notifications && pend.notifications.length) await LN.cancel({ notifications:pend.notifications.map(n=>({ id:n.id })) });
+    const pend = await LN.getPending(); const mine = (pend.notifications||[]).filter(n=>+n.id>=101 && +n.id<=300); if(mine.length) await LN.cancel({ notifications:mine.map(n=>({ id:n.id })) });
     const items = [], now = Date.now(); let id = 100;
     for(let day=0; day<7; day++) natPrayerTimes(day).forEach(x=>{ id++; if(x.at.getTime()>now+5000 && prayerAlerts[x.name]!==false) items.push({ id, title:x.name+' time', body:'It is time for '+x.name+' prayer.', schedule:{ at:x.at, allowWhileIdle:true }, channelId:NAT.sound?'azaan2':'azaan', ongoing:false, autoCancel:true }); });
     items.sort((a,b)=>a.schedule.at-b.schedule.at); const list = items.slice(0,60);
     if(list.length) await LN.schedule({ notifications:list });
     NAT.n = list.length; NAT.msg = list.length ? 'Scheduled '+list.length+' prayer reminders (next 7 days).' : 'No prayer is switched on. Turn on the bell next to a prayer.';
   }catch(e){ NAT.msg = 'Could not schedule: '+(e.message||e); }
+  finally{ NAT.busy = false; if(NAT.again){ NAT.again = false; setTimeout(()=>natSchedule(true), 800); } }
   try{ if(typeof renderApp==='function' && appScreen && /^(settings|prayer|more|account)/.test(appScreen.name||'')) renderApp(); }catch(e){}
 }
 async function natTest(){
@@ -19210,7 +19269,15 @@ requestLocation = function(){
   })();
 };
 /* ask once, shortly after the first start (a normal browser or the Android app shows its own permission box) */
-setTimeout(()=>{ try{ if(!userLocation && !localStorage.getItem('dc:loc-asked')){ localStorage.setItem('dc:loc-asked','1'); requestLocation(); } }catch(e){} }, 7000);
+setTimeout(async()=>{
+  try{
+    if(userLocation) return;                                   // a place is already set
+    let st = 'prompt';
+    try{ if(navigator.permissions && navigator.permissions.query) st = (await navigator.permissions.query({ name:'geolocation' })).state; }catch(e){}
+    if(st==='denied') return;                                   // the phone will not show the box again; Prayer settings > App permissions can fix it
+    requestLocation();                                          // shows the permission box, then sets the place + prayer times automatically
+  }catch(e){}
+}, 1500);
 
 /* ---- 3. the Android permission helper (the app asks at start; this card lets you fix it later) ---- */
 const SN = ()=>window.SawadNative || null;
@@ -20785,18 +20852,44 @@ function wsPlay(){
   if(typeof azEl!=='undefined' && azEl && !azEl.paused) return;             // an azaan is already playing
   try{
     const a = new Audio('welcome.mp3'); a.volume = 0.9; a.preload = 'auto'; WS.a = a;
+    a.addEventListener('error', ()=>{ try{ if(azIsAdmin()) showToast('welcome.mp3 not found - upload it next to index.html'); }catch(e){} });
     a.play().catch(()=>{
-      const kick = ()=>{ ['pointerdown','touchstart','keydown'].forEach(ev=>document.removeEventListener(ev, kick, true)); if(wsLocalOn() && wsAdminOn() && !(typeof azEl!=='undefined' && azEl && !azEl.paused)) a.play().catch(()=>{}); };
-      ['pointerdown','touchstart','keydown'].forEach(ev=>document.addEventListener(ev, kick, true));
+      // browsers only allow sound after a real tap: touchend / click / pointerup / keydown count (touchstart / pointerdown do not)
+      const EV = ['click','touchend','pointerup','keydown'];
+      const kick = ()=>{ if(!(wsLocalOn() && wsAdminOn()) || (typeof azEl!=='undefined' && azEl && !azEl.paused)){ EV.forEach(ev=>document.removeEventListener(ev, kick, true)); return; } a.play().then(()=>EV.forEach(ev=>document.removeEventListener(ev, kick, true))).catch(()=>{}); };
+      EV.forEach(ev=>document.addEventListener(ev, kick, true));
     });
   }catch(e){}
 }
 function welcomeSettingsHtml(){
   return `<div class="field"><label>Welcome sound</label>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.5;"><input type="checkbox" ${wsLocalOn()?'checked':''} onchange="wsSetLocal(this.checked)"><span>Play a short 10-second salam when the app opens${wsAdminOn()?'':' (currently switched off by the admin for everyone)'}.</span></label></div>`;
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.5;"><input type="checkbox" ${wsLocalOn()?'checked':''} onchange="wsSetLocal(this.checked)"><span>Play a short 10-second salam when the app opens${wsAdminOn()?'':' (currently switched off by the admin for everyone)'}.</span></label><button class="btn-ghost" style="margin-top:8px;" onclick="wsTest()">Play it now</button></div>`;
 }
-async function wsAdminSet(on){ try{ await FB.db.collection('config').doc('app').set({ welcomeOff: !on }, { merge:true }); showToast(on ? 'Welcome sound is ON for everyone' : 'Welcome sound is OFF for everyone'); }catch(e){ showToast('Failed: '+((e&&e.message)||e)); } }
-async function fzSetHidden(h){ try{ await FB.db.collection('config').doc('app').set({ fzHidden: !!h }, { merge:true }); showToast(h ? 'Taajushshariah section hidden' : 'Taajushshariah section visible'); try{ renderApp(); }catch(e){} }catch(e){ showToast('Failed: '+((e&&e.message)||e)); } }
+function wsTest(){ try{ const a = new Audio('welcome.mp3'); a.volume = 0.9; a.addEventListener('error', ()=>showToast('welcome.mp3 not found - upload it next to index.html')); a.play().catch(()=>showToast('Tap again to play')); }catch(e){} }
+async function wsAdminSet(on){ try{ await FB.db.collection('config').doc('app').set({ welcomeOff: !on }, { merge:true }); showToast(on ? 'Welcome sound is ON for everyone' : 'Welcome sound is OFF for everyone'); setTimeout(()=>{ try{ if(adminSection==='taj') renderAdmin(); }catch(_){} }, 400); }catch(e){ showToast('Failed: '+((e&&e.message)||e)); } }
+async function fzSetHidden(h){ try{ await FB.db.collection('config').doc('app').set({ fzHidden: !!h }, { merge:true }); showToast(h ? 'Taajushshariah section hidden' : 'Taajushshariah section visible'); try{ setTimeout(()=>{ try{ if(adminSection==='taj') renderAdmin(); }catch(_){} try{ renderApp(); }catch(_){} }, 400); }catch(e){} }catch(e){ showToast('Failed: '+((e&&e.message)||e)); } }
+function adminTaj(){
+  const hid = fzHidden(), wOn = !((FB.appCfg||{}).welcomeOff);
+  const fire = !!FB.fire;
+  return `<div class="admin-header"><h2>Taajushshariah section</h2></div>
+  <div style="max-width:620px;">
+  ${fire ? '' : '<div class="fb-note" style="margin-bottom:12px;line-height:1.6;">Connect Firebase first (Firebase tab), otherwise this switch cannot reach your users.</div>'}
+  <div class="fb-card"><h3>Show / hide for everyone</h3>
+    <div style="font-size:13px;line-height:1.6;margin-bottom:12px;">Right now: <b style="color:${hid?'#8A2A34':'var(--forest)'};">${hid?'HIDDEN':'VISIBLE'}</b>. Hiding removes the Fatawa Audio card, the recordings and the Sawal-Jawab Library from the app.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="${hid?'btn-ghost':'btn-primary'}" onclick="fzSetHidden(true)" ${hid?'disabled':''}>Hide section</button>
+      <button class="${hid?'btn-primary':'btn-ghost'}" onclick="fzSetHidden(false)" ${hid?'':'disabled'}>Show section</button>
+    </div></div>
+  <div class="fb-card"><h3>Welcome sound (10 sec, when the app opens)</h3>
+    <div style="font-size:13px;line-height:1.6;margin-bottom:12px;">Right now: <b>${wOn?'ON':'OFF'}</b> for everyone. Each user can also switch it off in Prayer settings.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="${wOn?'btn-ghost':'btn-primary'}" onclick="wsAdminSet(true)" ${wOn?'disabled':''}>Switch ON</button>
+      <button class="${wOn?'btn-primary':'btn-ghost'}" onclick="wsAdminSet(false)" ${wOn?'':'disabled'}>Switch OFF</button>
+      <button class="btn-ghost" onclick="wsTest()">Test now</button>
+    </div></div>
+  ${typeof adminUpdateCardHtml==='function' ? '' : ''}
+  </div>`;
+}
 /* admin: paste the recordings, one per line */
 function fzParse(txt){
   return String(txt||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map(line=>{
@@ -20813,11 +20906,7 @@ async function fzClear(){ if(!confirm('Remove all recordings from the app?')) re
 const fzAdm0 = adminUpdateCardHtml;
 adminUpdateCardHtml = function(){
   const n = Array.isArray((FB.appCfg||{}).fz) ? FB.appCfg.fz.length : 0;
-  const hid = fzHidden(), wOn = !((FB.appCfg||{}).welcomeOff);
-  return `<div class="fb-card"><h3>Show / hide sections &amp; sounds</h3>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.5;margin-bottom:10px;"><input type="checkbox" ${hid?'checked':''} onchange="fzSetHidden(this.checked)"><span><b>Hide the Taajushshariah section</b> (Fatawa Audio and Sawal-Jawab Library) from everyone. Untick to show it again.</span></label>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.5;"><input type="checkbox" ${wOn?'checked':''} onchange="wsAdminSet(this.checked)"><span><b>Welcome sound</b>: play a 10-second salam when the app opens (for everyone).</span></label></div>
-    <div class="fb-card"><h3>Fatawa Audio</h3><div class="fb-note">${n} recordings added by you. One line per recording: <b>Title | Date | Place | audio link (.mp3)</b></div>
+  return `<div class="fb-card"><h3>Fatawa Audio</h3><div class="fb-note">${n} recordings added by you. One line per recording: <b>Title | Date | Place | audio link (.mp3)</b></div>
     <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;"><span>${fzLogoHtml(44)}</span><button class="btn-ghost" onclick="fzPickPhoto()">Choose photo from gallery</button>${fzPhoto()?'<button class="btn-ghost" onclick="fzPhotoRemove()">Use emblem</button>':''}</div>
     <textarea id="fz-ta" rows="5" placeholder="Weekly FZ 26-Jan-2016 | 26 January 2016 | Bareilly | https://example.com/a.mp3" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--paper-line);border-radius:10px;font-size:12.5px;"></textarea>
     <div style="display:flex;gap:8px;margin-top:8px;"><button class="btn-primary" style="flex:1;" onclick="fzSave(true)">Add</button>${n?'<button class="btn-ghost" onclick="fzClear()">Remove all</button>':''}</div></div>` + fzAdm0.apply(this, arguments);
