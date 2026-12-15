@@ -14486,7 +14486,7 @@ function screenAccount(){ return FB.on ? screenAccountFb() : screenAccountLocal(
   await loadLang();
   await loadPrefs();
   streakTouch();
-  tqLoad(); qCalLoad(); azLoadCfg(); azRefresh(); try{ wsBoot(); }catch(e){}
+  tqLoad(); qCalLoad(); azLoadCfg(); azRefresh(); (function wsStart(n){ try{ if(typeof wsBoot==='function'){ wsBoot(); return; } }catch(e){ return; } if(n<100) setTimeout(()=>wsStart(n+1), 100); })(0);
   await fbInit();
   if(FB.on) fbStartListeners(); else feedLocalLoad();
   startLangObserver();
