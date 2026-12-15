@@ -4586,6 +4586,7 @@ function prayerSettingsHtml(){
         </select>
       </div>
       ${azaanSettingsHtml()}
+      ${welcomeSettingsHtml()}
       ${dwMatchHtml()}
       <div class="field"><label>Adjust to your local masjid (minutes, −60 to +60)</label>
         <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;">
@@ -9255,6 +9256,8 @@ function renderApp(){
   else if(appScreen.name==='tauqeet') content = screenTauqeet();
   else if(appScreen.name==='shop') content = screenShop();
   else if(appScreen.name==='seller') content = screenSeller();
+  else if(appScreen.name==='fatawa') content = screenFatawa();
+  else if(appScreen.name==='fatawaweb') content = screenFatawaWeb();
   else if(appScreen.name==='ramadan') content = screenRamadan();
   else if(appScreen.name==='events') content = screenEvents();
   else if(appScreen.name==='mirath') content = screenMirath();
@@ -14071,7 +14074,7 @@ function screenAccount(){ return FB.on ? screenAccountFb() : screenAccountLocal(
   await loadLang();
   await loadPrefs();
   streakTouch();
-  tqLoad(); qCalLoad(); azLoadCfg(); azRefresh();
+  tqLoad(); qCalLoad(); azLoadCfg(); azRefresh(); try{ wsBoot(); }catch(e){}
   await fbInit();
   if(FB.on) fbStartListeners(); else feedLocalLoad();
   startLangObserver();
@@ -20301,6 +20304,524 @@ mkSaveSet = function(){
 };
 const mkdAppr0 = mkApprove;
 mkApprove = async function(){ const r = await mkdAppr0.apply(this, arguments); setTimeout(mkPublishPay, 1200); return r; };
+
+/* ===== Fatawa Audio: Taajushshariah's question-answer recordings, played inside the app ===== */
+const FZ_BUILTIN = (function(){ const B='https://jamiaturraza.com/session/'; return `Weekly Q&A|26 January 2016||26Jan16.mp3|3 MB|10:33
+Weekly Q&A|18 June 2015|Jeddah|18Jun15.mp3|2.9 MB|06:09
+Weekly Q&A|16 June 2015||16Jun15.mp3|2.5 MB|05:20
+Weekly Q&A|31 May 2015||31May15.mp3|5.9 MB|12:38
+Weekly Q&A|3 May 2015|Bareilly Sharif|3May15.mp3|6.3 MB|13:30
+Weekly Q&A|19 April 2015|Bareilly Sharif|19Apr15.mp3|4.6 MB|09:50
+Weekly Q&A|12 April 2015|Africa|12Apr15.mp3|6.2 MB|13:21
+Weekly Q&A|29 March 2015|Africa|29Mar15.mp3|6.1 MB|13:06
+Weekly Q&A|15 March 2015||15Mar15.mp3|21.7 MB|47:16
+Weekly Q&A|8 March 2015||8Mar15.mp3|17.5 MB|37:54
+Weekly Q&A|3 March 2015||3Mar15.mp3|29.6 MB|01:04:22
+Weekly Q&A|22 February 2015|Bombay - India|22Feb15.mp3|26.5 MB|57:34
+Weekly Q&A|15 February 2015||15Feb15.mp3|20.6 MB|46:00
+Weekly Q&A|8 February 2015||8Feb15.mp3|31 MB|01:07:31
+Weekly Q&A|1 February 2015|Bombay|1Feb15.mp3|19.3 MB|42:00
+Weekly Q&A|19 January 2015||19Jan15.mp3|13.4 MB|30:46
+Weekly Q&A|11 January 2015||11Jan15.mp3|17.4 MB|01:15:26
+Weekly Q&A|6 January 2015||6Jan15.mp3|9.9 MB|24:34
+Weekly Q&A|28 December 2014||28Dec14.mp3|21.8 MB|47:23
+Weekly Q&A|14 December 2014|Bareilly Sharif|14Dec14.mp3|32 MB|01:09:38
+Weekly Q&A|7 December 2014|Bareilly Sharif|7Dec14.mp3|24.6 MB|53:25
+Weekly Q&A|1 December 2014|Bareilly Sharif|1Dec14.mp3|16 MB|34:42
+Weekly Q&A|23 November 2014|Bareilly Sharif|23Nov14.mp3|29.2 MB|01:03:36
+Weekly Q&A|16 November 2014|Bareilly Sharif|16Nov14.mp3|28.2 MB|01:01:16
+Weekly Q&A|9 November 2014||9Nov14.mp3|55.8 MB|02:01:34
+Weekly Q&A|2 November 2014||2Nov14.mp3|12.5 MB|27:09
+Weekly Q&A|26 October 2014|Bareilly Sharif|26Oct14.mp3|31.3 MB|01:08:04
+Weekly Q&A|20 October 2014|Gujrat|20Oct14.mp3|14.9 MB|32:22
+Weekly Q&A|12 October 2014|Bareilly Sharif|12Oct14.mp3|19.5 MB|42:17
+Weekly Q&A|28 September 2014|Bareilly Sharif|28Sep14.mp3|14.8 MB|32:09
+Weekly Q&A|21 September 2014|Bareilly Sharif|21Sep14.mp3|7.5 MB|16:06
+Weekly Q&A|13 September 2014|Madinah Munawwarah|13Sep14.mp3|17.6 MB|38:12
+Weekly Q&A|1 September 2014|Lisbon - Portugal|1Sep14.mp3|16.9 MB|36:40
+Weekly Q&A|24 August 2014|Bareilly Sharif|24Aug14.mp3|21.3 MB|46:13
+Weekly Q&A|17 August 2014|Bareilly Sharif|17Aug14.mp3|16.6 MB|36:07
+Weekly Q&A|10 August 2014|Bareilly Sharif|10Aug14.mp3|18.7 MB|42:43
+Weekly Q&A|3 August 2014||3Aug14.mp3|23.5 MB|51:02
+Weekly Q&A|27 July 2014|Bareilly Sharif|27Jul14.mp3|22 MB|47:44
+Weekly Q&A|20 July 2014|Bombay - India|20Jul14.mp3|19.6 MB|42:34
+Weekly Q&A|13 July 2014|Madinah Munawwarah|13Jul14.mp3|15.7 MB|33:58
+Weekly Q&A|6 July 2014|Madinah Munawwarah|6Jul14.mp3|31.3 MB|01:08:08
+Weekly Q&A|29 June 2014|Jeddah - Hijaz Al Muqaddas|29Jun14.mp3|18.8 MB|40:46
+Weekly Q&A|22 June 2014|Bombay - India|22Jun14.mp3|19.5 MB|42:28
+Weekly Q&A|15 June 2014|Bareilly Sharif|15Jun14.mp3|28.6 MB|01:02:13
+Weekly Q&A|8 June 2014|Bareilly Sharif|8Jun14.mp3|13.2 MB|28:33
+Weekly Q&A|1 June 2014|Bombay|1Jun14.mp3|28.6 MB|01:02:16
+Weekly Q&A|25 May 2014|Bombay|25May14.mp3|20.1 MB|43:47
+Weekly Q&A|18 May 2014|Bareilly Sharif|18May14.mp3|36.9 MB|1:20:17
+Weekly Q&A|11 May 2014|Bareilly Sharif|11May14.mp3|25.2 MB|55:24
+Weekly Q&A|4 May 2014|Delhi - India|4May14.mp3|26.5 MB|23:01
+Weekly Q&A|27 April 2014|Harare - Zimbabwe|27Apr14.mp3|14.1 MB|30:31
+Weekly Q&A|20 April 2014|Bombay|20Apr14.mp3|24.5 MB|53:20
+Weekly Q&A|14 April 2014|Bareilly Sharif|14Apr14.mp3|27.8 MB|1:00:45
+Weekly Q&A|6 April 2014|Bareilly Sharif|6Apr14.mp3|20 MB|43:24
+Weekly Q&A|30 March 2014|Bareilly Sharif|30Mar14.mp3|14.3 MB|30:57
+Weekly Q&A|23 March 2014|Indore - India|23Mar14.mp3|25.3 MB|55:04
+Weekly Q&A|16 March 2014|Bareilly Sharif|16Mar14.mp3|21.1 MB|45:54
+Weekly Q&A|9 March 2014|Bareilly Sharif|9Mar14.mp3|21.4 MB|46:29
+Weekly Q&A|2 March 2014|Bareilly Sharif|2Mar14.mp3|21.5 MB|46:44
+Weekly Q&A|23 February 2014|Bareilly Sharif|23Feb14.mp3|18.5 MB|40:19
+Weekly Q&A|16 February 2014|Bombay|16Feb14.mp3|22.1 MB|48:20
+Weekly Q&A|9 February 2014|Bareilly Sharif|9Feb14.mp3|19.3 MB|42:07
+Weekly Q&A|3 February 2014|Bareilly Sharif|3Feb14.mp3|22 MB|48:05
+Weekly Q&A|26 January 2014|Madinah Munawwarah|26Jan14.mp3|17.3 MB|37:47
+Weekly Q&A|19 January 2014|Jeddah - Hijaz Al-Muqaddas|19Jan14.mp3|13.1 MB|28:28
+Weekly Q&A|12 January 2014|Bareilly Sharif|12Jan14.mp3|23 MB|50:01
+Weekly Q&A|5 January 2014|Bareilly Sharif|5Jan14.mp3|18.9 MB|41:09
+Weekly Q&A|29 December 2013|Bareilly Sharif|29Dec13.mp3|10.4 MB|22:28
+Weekly Q&A|22 December 2013|Bombay|22Dec13.mp3|20.8 MB|45:13
+Weekly Q&A|15 December 2013|Bareilly Sharif|15Dec13.mp3|28.2 MB|61:36
+Weekly Q&A|8 December 2013|Probandar - Gujrat|8Dec13.mp3|9.8 MB|21:27
+Weekly Q&A|1 December 2013|Bombay|1Dec13.mp3|11.6 MB|25:17
+Weekly Q&A|24 November 2013|Bareilly Sharif|24Nov13.mp3|10.6 MB|23:11
+Weekly Q&A|17 November 2013|Bareilly Sharif|17Nov13.mp3|8.5 MB|18:18
+Weekly Q&A|27 October 2013|Dubai - U.A.E.|27Oct13.mp3|12.5 MB|27:18
+Weekly Q&A|20 October 2013|Bombay - India|20Oct13.mp3|16 MB|34:57
+Weekly Q&A|13 October 2013|Bareilly Sharif|13Oct13.mp3|19.9 MB|43:28
+Weekly Q&A|6 October 2013|Bareilly Sharif|6Oct13.mp3|16.7 MB|36:28
+Weekly Q&A|29 September 2013|Bareilly Sharif|29Sep13.mp3|20.9 MB|45:33
+Weekly Q&A|22 September 2013|Bareilly Sharif|22Sep13.mp3|27.4 MB|59:49
+Weekly Q&A|15 September 2013|Bareilly Sharif|15Sep13.mp3|14.3 MB|31:17
+Weekly Q&A|8 September 2013|Bareilly Sharif|8Sep13.mp3|20.1 MB|43:57
+Weekly Q&A|1 September 2013|Bareilly Sharif|1Sep13.mp3|16.6 MB|36:13
+Weekly Q&A|25 August 2013|Dubai - U.A.E.|25Aug13.mp3|23.3 MB|50:47
+Weekly Q&A|18 August 2013|Harare - Zimbabwe|18Aug13.mp3|18.4 MB|40:12
+Weekly Q&A|12 August 2013|Bareilly Sharif|12Aug13.mp3|10.1 MB|21:57
+Weekly Q&A|4 August 2013|Bareilly Sharif|4Aug13.mp3|18 MB|39:15
+Weekly Q&A|28 July 2013|Bombay - India|28Jul13.mp3|24.3 MB|53:08
+Weekly Q&A|21 July 2013|Bareilly Sharif|21Jul13.mp3|17.9 MB|39:04
+Weekly Q&A|14 July 2013|Bareilly Sharif|14Jul13.mp3|18.8 MB|40:59
+Weekly Q&A|7 July 2013|Bareilly Sharif|7Jul13.mp3|14.6 MB|31:57
+Weekly Q&A|30 June 2013|Bareilly Sharif|30Jun13.mp3|15.2 MB|33:13
+Weekly Q&A|23 June 2013|Jeddah - Hijaz Al Muqaddas|23Jun13.mp3|24.5 MB|53:34
+Weekly Q&A|16 June 2013|Madinah Munawwarah|16Jun13.mp3|23.9 MB|52:15
+Weekly Q&A|9 June 2013|Jeddah - Hijaz Al Muqaddas|9Jun13.mp3|20.9 MB|45:39
+Weekly Q&A|2 June 2013|Bareilly Sharif|2Jun13.mp3|17.6 MB|38:20
+Weekly Q&A|26 May 2013|Bareilly Sharif|26May13.mp3|17.3 MB|37:53
+Weekly Q&A|19 May 2013|Bareilly Sharif|19May13.mp3|22.6 MB|49:17
+Weekly Q&A|12 May 2013|Bombay - India|12May13.mp3|18.4 MB|40:15
+Weekly Q&A|5 May 2013|Bombay - India|5May13.mp3|22.7 MB|49:28
+Weekly Q&A|29 April 2013|Pune - India|29Apr13.mp3|25.3 MB|55:16
+Weekly Q&A|21 April 2013|Bareilly Sharif|21Apr13.mp3|30.4 MB|61:25
+Weekly Q&A|14 April 2013|Bareilly Sharif|14Apr13.mp3|16.4 MB|35:44
+Weekly Q&A|7 April 2013|Bareilly Sharif|7Apr13.mp3|24.9 MB|54:23
+Weekly Q&A|31 March 2013|Bareilly Sharif|31Mar13.mp3|14.9 MB|32:29
+Weekly Q&A|24 March 2013|Bareilly Sharif|24Mar13.mp3|17.9 MB|39:03
+Weekly Q&A|18 March 2013|Delhi - India|18Mar13.mp3|17.3 MB|37:53
+Weekly Q&A|11 March 2013|Durban - South Africa|11Mar13.mp3|12.2 MB|26:41
+Weekly Q&A|3 March 2013|Maputo - Mozambique|03Mar13.mp3|14.5 MB|31:44
+Weekly Q&A|24 February 2013|Lusaka - Zambia|24Feb13.mp3|15.1 MB|32:56
+Weekly Q&A|17 February 2013|Bareilly Sharif|17Feb13.mp3|15.4 MB|33:32
+Weekly Q&A|10 February 2013|Bareilly Sharif|10Feb13.mp3|15.3 MB|33:26
+Weekly Q&A|3 February 2013|Bareilly Sharif|3Feb13.mp3|15.4 MB|33:41
+Weekly Q&A|27 January 2013|Bareilly Sharif|27Jan13.mp3|24.2 MB|52:52
+Weekly Q&A|20 January 2013|Banaras - India|20Jan13.mp3|10.9 MB|23:44
+Weekly Q&A|13 January 2013|Bareilly Sharif|13Jan13.mp3|16.9 MB|36:55
+Weekly Q&A|6 January 2013|Bareilly Sharif|6Jan13.mp3|16.7 MB|36:28
+Weekly Q&A|31 December 2012|Jeddah - Hijaz Al Muqaddas|31Dec12.mp3|17.1 MB|37:27
+Weekly Q&A|23 December 2012|Bombay - India|23Dec12.mp3|15.1 MB|32:58
+Weekly Q&A|16 December 2012|Bareilly Sharif|16Dec12.mp3|19.7 MB|43:05
+Weekly Q&A|9 December 2012|Banaras|9Dec12.mp3|13.7 MB|29:52
+Weekly Q&A|2 December 2012|Bareilly Sharif|2Dec12.mp3|14.2 MB|30:58
+Weekly Q&A|25 November 2012|Bareilly Sharif|25Nov12.mp3|14.8 MB|32:17
+Weekly Q&A|19 November 2012|Bareilly Sharif|19Nov12.mp3|16.6 MB|36:16
+Weekly Q&A|11 November 2012|Bareilly Sharif|11Nov12.mp3|14.4 MB|31:29
+Weekly Q&A|4 November 2012|Nagpur - India|4Nov12.mp3|11 MB|23:58
+Weekly Q&A|28 October 2012|Bareilly Sharif|28Oct12.mp3|23.3 MB|50:55
+Weekly Q&A|21 October 2012|Bombay - India|21Oct12.mp3|16.4 MB|35:45
+Weekly Q&A|14 October 2012|Bareilly Sharif|14Oct12.mp3|20.3 MB|44:15
+Weekly Q&A|7 October 2012|Bareilly Sharif|7Oct12.mp3|22.4 MB|49:00
+Weekly Q&A|30 September 2012|Bareilly Sharif|30Sep12.mp3|16.4 MB|35:51
+Weekly Q&A|23 September 2012|Bareilly Sharif|23Sep12.mp3|21.8 MB|47:35
+Weekly Q&A|16 September 2012|Bombay - India|16Sep12.mp3|19 MB|41:32
+Weekly Q&A|9 September 2012|Bareilly Sharif|9Sep12.mp3|14.7 MB|32:03
+Weekly Q&A|2 September 2012|Bareilly Sharif|2Sep12.mp3|15.4 MB|33:39
+Weekly Q&A|26 August 2012|Bareilly Sharif|26Aug12.mp3|16.9 MB|36:53
+Weekly Q&A|19 August 2012|Bareilly Sharif|19Aug12.mp3|17.2 MB|37:33
+Weekly Q&A|12 August 2012|Bombay - India|12Aug12.mp3|17.7 MB|38:39
+Weekly Q&A|5 August 2012|Jeddah - Hijaz Al Muqaddas|5Aug12.mp3|17 MB|37:05
+Weekly Q&A|29 July 2012|Madinah Munawwarah|29Jul12.mp3|21.7 MB|47:29
+Weekly Q&A|22 July 2012|Jeddah - Hijaz Al Muqaddas|22Jul12.mp3|16.5 MB|36:00
+Weekly Q&A|15 July 2012|Jeddah - Hijaz Al Muqaddas|15Jul12.mp3|20.2 MB|44:04
+Weekly Q&A|8 July 2012|Bareilly Sharif|8Jul12.mp3|21.7 MB|47:28
+Weekly Q&A|1 July 2012|Bareilly Sharif|01Jul12.mp3|21.8 MB|47:40
+Weekly Q&A|24 June 2012|Bareilly Sharif|24Jun12.mp3|24.8 MB|54:07
+Weekly Q&A|16 June 2012|Bareilly Sharif|16Jun12.mp3|18.9 MB|41:14
+Weekly Q&A|10 June 2012|Bareilly Sharif|10Jun12.mp3|15.6 MB|50:27
+Weekly Q&A|3 June 2012|Bareilly Sharif - India|3Jun12.mp3|16.5 MB|36:06
+Weekly Q&A|28 May 2012|Bareilly Sharif - India|28May12.mp3|10.8 MB|23:36
+Weekly Q&A|20 May 2012|Harare - Zimbabwe|20May12.mp3|24.7 MB|54:01
+Weekly Q&A|13 May 2012|Lilongwe - Malawi|13May12.mp3|22.7 MB|49:37
+Weekly Q&A|6 May 2012|Bombay - India|6May12.mp3|20.9 MB|45:40
+Weekly Q&A|30 April 2012|Bareilly Sharif|30Apr12.mp3|26.5 MB|57:52
+Weekly Q&A|21 April 2012|Bareilly Sharif|21Apr12.mp3|24.4 MB|53:12
+Weekly Q&A|15 April 2012|Bareilly Sharif|15Apr12.mp3|22.6 MB|49:24
+Weekly Q&A|8 April 2012|Bareilly Sharif|8Apr12.mp3|24.5 MB|53:33
+Weekly Q&A|1 April 2012|Bareilly Sharif|1Apr12.mp3|23 MB|50:20
+Weekly Q&A|25 March 2012|Hijaz Al Muqaddas|25Mar12.mp3|20.7 MB|45:11
+Weekly Q&A|18 March 2012|Jeddah - Hijaz Al Muqaddas|18Mar12.mp3|25.2 MB|55:07
+Weekly Q&A|11 March 2012|Bareilly Sharif|11Mar12.mp3|24.3 MB|53:00
+Weekly Q&A|4 March 2012|Bareilly Sharif|4Mar12.mp3|21.5 MB|46:57
+Weekly Q&A|26 February 2012|Colombo - Sri Lanka|26Feb12.mp3|24.3 MB|53:09
+Weekly Q&A|19 February 2012||19Feb12.mp3|17.4 MB|37:58
+Weekly Q&A|12 February 2012||12Feb12.mp3|27.9 MB|60:51
+Weekly Q&A|5 February 2012||5Feb12.mp3|19.2 MB|41:57
+Weekly Q&A|29 January 2012||29Jan12.mp3|24.9 MB|54:29
+Weekly Q&A|22 January 2012||22Jan12.mp3|23.8 MB|52:01
+Weekly Q&A|15 January 2012||15Jan12.mp3|21.6 MB|47:09
+Weekly Q&A|8 January 2012||8Jan12.mp3|29.9 MB|65:13
+Weekly Q&A|1 January 2012||1Jan12.mp3|28.4 MB|62:07
+Weekly Q&A|25 December 2011||25Dec11.mp3|28.5 MB|62:13
+Weekly Q&A|18 December 2011||18Dec11.mp3|28 MB|61:15
+Weekly Q&A|11 December 2011||11Dec11.mp3|5.6 MB|54:21
+Weekly Q&A|4 December 2011||4Dec11.mp3|26.1 MB|57:01
+Weekly Q&A|27 November 2011||27Nov11.mp3|25.2 MB|54:58
+Weekly Q&A|20 November 2011||20Nov11.mp3|25.7 MB|56:02
+Weekly Q&A|13 November 2011||13Nov11.mp3|9.8 MB|39:28
+Weekly Q&A|30 October 2011||30Oct11.mp3|15 MB|58:34
+Weekly Q&A|23 October 2011||23Oct11.mp3|13.2 MB|50:35
+Weekly Q&A|16 October 2011||16Oct11.mp3|12.2 MB|48:19
+Weekly Q&A|9 October 2011||9Oct11.mp3|11.8 MB|41:39
+Weekly Q&A|2 October 2011||2Oct11.mp3|11.5 MB|45:02
+Weekly Q&A|25 September 2011||25Sept11.mp3|9.7 MB|38:00
+Weekly Q&A|18 September 2011||18Sept11.mp3|14.7 MB|58:15
+Weekly Q&A|11 September 2011||11Sept11.mp3|12.3 MB|49:51
+Weekly Q&A|4 September 2011||4Sept11.mp3|12.6 MB|48:19
+Weekly Q&A|28 August 2011||28Aug11.mp3|10.3 MB|40:32
+Weekly Q&A|21 August 2011||21Aug11.mp3|20.7 MB|45:11
+Weekly Q&A|14 August 2011||14Aug11.mp3|10.5 MB|41:28
+Weekly Q&A|7 August 2011||7Aug11.mp3|13 MB|49:49
+Weekly Q&A|31 July 2011||31July11.mp3|12.5 MB|47:18
+Weekly Q&A|24 July 2011||24July11.mp3|14.9 MB|57:08
+Weekly Q&A|18 July 2011|Bareilly Sharif|18July11.mp3|15 MB|56:51
+Weekly Q&A|11 July 2011||11July11.mp3|13.8 MB|51:39
+Weekly Q&A|4 July 2011||4July11.mp3|7.9 MB|30:13
+Weekly Q&A|27 June 2011||27June11.mp3|9.1 MB|34:54
+Weekly Q&A|19 June 2011||19June11.mp3|11.5 MB|44:51
+Weekly Q&A|12 June 2011||12June11.mp3|18.6 MB|63:06
+Weekly Q&A|5 June 2011||5June11.mp3|8.8 MB|34:12
+Weekly Q&A|29 May 2011||29May11.mp3|13.1 MB|50:40
+Weekly Q&A|22 May 2011||22May11.mp3|16.1 MB|58:20
+Weekly Q&A|15 May 2011||15May11.mp3|15.2 MB|52:32
+Weekly Q&A|8 May 2011||8May11.mp3|11.2 MB|42:52
+Weekly Q&A|1 May 2011||1May11.mp3|13.9 MB|53:33
+Weekly Q&A|24 April 2011||24Apr11.mp3|13.5 MB|51:00
+Weekly Q&A|17 April 2011||17Apr11.mp3|14.9 MB|60:28
+Weekly Q&A|10 April 2011||10Apr11.mp3|12.6 MB|46:47
+Weekly Q&A|3 April 2011||3Apr11.mp3|11.5 MB|44:48
+Weekly Q&A|27 March 2011||27Mar11.mp3|10.9 MB|41:42
+Weekly Q&A|19 March 2011||19Mar11.mp3|12.2 MB|40:29
+Weekly Q&A|12 March 2011||12Mar11.mp3|12.9 MB|46:52
+Weekly Q&A|6 March 2011||6Mar11.mp3|13.6 MB|54:06
+Weekly Q&A|26 February 2011||26Feb11.mp3|9.4 MB|40:51
+Weekly Q&A|20 February 2011||20Feb11.mp3|14.1 MB|57:42
+Weekly Q&A|13 February 2011||13Feb11.mp3|11.1 MB|43:58
+Weekly Q&A|5 February 2011||5Feb11.mp3|11.7 MB|46:25
+Weekly Q&A|28 January 2011||28Jan11.mp3|13 MB|49:16
+Weekly Q&A|23 January 2011||23Jan11.mp3|11.7 MB|46:11
+Weekly Q&A|16 January 2011||16Jan11.mp3|15.7 MB|55:28
+Weekly Q&A|10 January 2011||10Jan11.mp3|15.3 MB|61:05
+Weekly Q&A|2 January 2011||2Jan11.mp3|9.5 MB|37:27
+Weekly Q&A|26 December 2010||26Dec10.mp3|13.6 MB|51:30
+Weekly Q&A|19 December 2010||19Dec10.mp3|14.8 MB|60:53
+Weekly Q&A|12 December 2010||12Dec10.mp3|14.1 MB|54:39
+Weekly Q&A|5 December 2010||5Dec10.mp3|21.9 MB|83:46
+Weekly Q&A|28 November 2010||28Nov10.mp3|18.7 MB|64:25
+Weekly Q&A|21 November 2010||21Nov10.mp3|13.5 MB|51:50
+Weekly Q&A|7 November 2010||7Nov10.mp3|15 MB|59:39
+Weekly Q&A|31 October 2010||31Oct10.mp3|9 MB|37:37
+Weekly Q&A|24 October 2010||24Oct10.mp3|15.2 MB|61:29
+Weekly Q&A|17 October 2010||17Oct10.mp3|14.6 MB|63:56
+Weekly Q&A|10 October 2010||10Oct10.mp3|11.4 MB|63:56
+Weekly Q&A|4 October 2010||4Oct10.mp3|13.3 MB|56:23
+Weekly Q&A|26 September 2010||26Sept10.mp3|10.7 MB|55:11
+Weekly Q&A|19 September 2010||19Sept10.mp3|11.3 MB|59:28
+Weekly Q&A|12 September 2010||12Sept10.mp3|12.7 MB|66:54
+Weekly Q&A|5 September 2010||5Sept10.mp3|10.5 MB|52:32
+Weekly Q&A|29 August 2010||29Aug10.mp3|8.5 MB|45:25
+Weekly Q&A|22 August 2010||22Aug10.mp3|10.8 MB|54:30
+Weekly Q&A|15 August 2010||15Aug10.mp3|13.5 MB|66:49
+Weekly Q&A|8 August 2010||8Aug10.mp3|12.3 MB|65:55
+Weekly Q&A|1 August 2010||1Aug10.mp3|15.4 MB|76:21
+Weekly Q&A|25 July 2010||25July10.mp3|13.6 MB|62:06
+Weekly Q&A|18 July 2010||18July10.mp3|11.4 MB|63:06
+Weekly Q&A|11 July 2010||11July10.mp3|8.6 MB|44:39
+Weekly Q&A|5 July 2010||5July10.mp3|6 MB|31:48
+Weekly Q&A|27 June 2010||27June10.mp3|5.8 MB|30:01
+Weekly Q&A|21 June 2010||21June10.mp3|6.5 MB|34:38
+Weekly Q&A|13 June 2010||13June10.mp3|10.2 MB|53:56
+Weekly Q&A|6 June 2010||6June10.mp3|0 MB|52:43
+Weekly Q&A|30 May 2010||30May10.mp3|8.8 MB|42:27
+Weekly Q&A|21 May 2010||21May10.mp3|11 MB|58:52
+Weekly Q&A|15 May 2010||15May10.mp3|13.4 MB|59:44
+Weekly Q&A|10 May 2010||10May10.mp3|8.8 MB|42:01
+Weekly Q&A|2 May 2010||2May10.mp3|7.1 MB|36:34
+Weekly Q&A|25 April 2010||25Apr10.mp3|9.7 MB|51:24
+Weekly Q&A|18 April 2010||18Apr10.mp3|9.5 MB|49:45
+Weekly Q&A|11 April 2010||11Apr10.mp3|8.4 MB|43:58
+Weekly Q&A|4 April 2010||04Apr10.mp3|16.5 MB|59:51
+Weekly Q&A|28 March 2010||28Mar10.mp3|13.5 MB|69:07
+Weekly Q&A|21 March 2010||21Mar10.mp3|8.6 MB|48:15
+Weekly Q&A|14 March 2010||14Mar10.mp3|10.5 MB|53:24
+Weekly Q&A|9 March 2010||9Mar10.mp3|7.2 MB|37:03
+Weekly Q&A|28 February 2010||28Feb10.mp3|6 MB|52:12
+Weekly Q&A|21 February 2010||21Feb10.mp3|9.3 MB|65:02
+Weekly Q&A|14 February 2010||14Feb10.mp3|10.7 MB|62:31
+Weekly Q&A|7 February 2010||07Feb10.mp3|9.2 MB|54:38
+Weekly Q&A|31 January 2010||31Jan10.mp3|10.6 MB|55:12
+Weekly Q&A|24 January 2010||24Jan10.mp3|10.4 MB|53:48
+Weekly Q&A|10 January 2010||10Jan10.mp3|4.2 MB|57:16
+Weekly Q&A|7 January 2010||qa/QasidaSharah007.mp3|10.9 MB|87:39
+Weekly Q&A|3 January 2010||03Jan10.mp3|10 MB|45:26
+Weekly Q&A|27 December 2009||27Dec09.mp3|6.1 MB|48:44
+Weekly Q&A|20 December 2009||20Dec09.mp3|5.9 MB|41:03
+Weekly Q&A|13 December 2009||13Dec09.mp3|4.7 MB|32:14
+Weekly Q&A|8 December 2009||08Dec09.mp3|6.3 MB|43:40
+Weekly Q&A|22 November 2009||22Nov09.mp3|6.3 MB|51:13
+Weekly Q&A|15 November 2009||15Nov09.mp3|6.1 MB|46:35
+Weekly Q&A|8 November 2009||08Nov09.mp3|6.9 MB|50:28
+Weekly Q&A|1 November 2009||01Nov09.mp3|8.5 MB|58:50
+Weekly Q&A|24 October 2009||24Oct09.mp3|4.9 MB|43:11
+Weekly Q&A|18 October 2009||18Oct09.mp3|6.2 MB|48:04
+Weekly Q&A|11 October 2009||11Oct09.mp3|7.1 MB|50:23
+Weekly Q&A|4 October 2009||04Oct09.mp3|9.5 MB|64:20
+Weekly Q&A|27 September 2009||27Sept09.mp3|4.2 MB|30:00
+Weekly Q&A|16 September 2009||16Sept09.mp3|5.5 MB|37:41
+Weekly Q&A|6 September 2009||06Sept09.mp3|1.5 MB|12:52
+Weekly Q&A|29 August 2009||29Aug09.mp3|5.6 MB|44:57
+Weekly Q&A|23 August 2009||23Aug09.mp3|4.8 MB|39:40
+Weekly Q&A|16 August 2009||16Aug09.mp3|4.2 MB|30:45
+Weekly Q&A|9 August 2009||09Aug09.mp3|7.2 MB|50:58
+Weekly Q&A|2 August 2009||02Aug09.mp3|7.3 MB|51:35
+Weekly Q&A|26 July 2009||26Jul09.mp3|6.3 MB|43:06
+Weekly Q&A|19 July 2009||19July09.mp3|6.3 MB|43:41
+Weekly Q&A|15 July 2009||15July09.mp3|7.1 MB|47:40
+Weekly Q&A|12 July 2009||12July09.mp3|1.5 MB|11:45
+Weekly Q&A|21 June 2009||21June09.mp3|7.5 MB|57:02
+Weekly Q&A|16 June 2009||16June2009.mp3|6.8 MB|46:02
+Weekly Q&A|7 June 2009||07June09.mp3|5 MB|37:16
+Weekly Q&A|31 May 2009||31May09.mp3|6.9 MB|60:31
+Weekly Q&A|24 May 2009||24May09.mp3|9.2 MB|65:40
+Weekly Q&A|17 May 2009||17May09.mp3|6.2 MB|50:14
+Weekly Q&A|12 May 2009||12May09.mp3|5.8 MB|42:20
+Weekly Q&A|4 May 2009||04May09.mp3|6.6 MB|53:21
+Weekly Q&A|26 April 2009||26April09.mp3|8.9 MB|67:13
+Weekly Q&A|19 April 2009||19April09.mp3|6.6 MB|45:50
+Weekly Q&A|12 April 2009||12April09.mp3|5.7 MB|44:59
+Weekly Q&A|5 April 2009||050409.mp3|9.8 MB|71:32
+Weekly Q&A|29 March 2009||29march09.mp3|9.2 MB|63:57
+Weekly Q&A|22 March 2009||22march09.mp3|7.2 MB|55:41
+Weekly Q&A|22 March 2009||detail22march09.mp3|1.5 MB|13:17
+Weekly Q&A|15 March 2009||15march09.mp3|3.8 MB|24:41
+Weekly Q&A|8 March 2009||08march09.mp3|9.4 MB|67:43
+Weekly Q&A|1 March 2009||1march09.mp3|5.9 MB|51:46
+Weekly Q&A|15 February 2009||150209.mp3|7.7 MB|67:26
+Weekly Q&A|8 February 2009||080209.mp3|5.9 MB|51:35
+Weekly Q&A|1 February 2009||01Feb09b.mp3|4.3 MB|37:30
+Weekly Q&A|1 February 2009||1FEB2009.mp3|6.9 MB|54:19
+Weekly Q&A|25 January 2009||LIVE25Jan09.mp3|4.6 MB|39:50
+Weekly Q&A|18 January 2009||18Jan09.mp3|9.2 MB|80:06
+Weekly Q&A|12 January 2009||12Jan09.mp3|8.6 MB|64:58
+Weekly Q&A|4 December 2008||4Dec08.mp3|39.5 MB|01:26:08
+Weekly Q&A|26 November 2008||26Nov08.mp3|33.5 MB|01:12:56
+Weekly Q&A|6 November 2008||6Nov08.mp3|31.2 MB|01:08:00
+Weekly Q&A|17 July 2008||17Jul08.mp3|22.4 MB|48:40
+Weekly Q&A|10 July 2008||10Jul08.mp3|12.7 MB|35:19
+Weekly Q&A|6 March 2008||6Mar08.mp3|8.6 MB|18:27
+Weekly Q&A|3 January 2008||3Jan08.mp3|13.1 MB|28:24
+Weekly Q&A|8 September 2006||08sep06.mp3|6.7 MB|38:50
+Ameer Muawiya|||qa/Amir-Muawiyya.mp3|1 MB|9:00
+Karam Shah|||qa/KaramShah.mp3|0.8 MB|2:03
+Qasida Sharah Part 001|||qa/QasidaSharah001.mp3|3.4 MB|30:05
+Qasida Sharah Part 002|||qa/QasidaSharah002.mp3|4 MB|33:41
+Qasida Sharah Part 003|||qa/QasidaSharah003.mp3|2.8 MB|22:24
+Qasida Sharah Part 004|||qa/QasidaSharah004.mp3|2.1 MB|16:26
+Qasida Sharah Part 005|||qa/QasidaSharah005.mp3|1.8 MB|13:23
+Qasida Sharah Part 006|||qa/QasidaSharah006.mp3|1.1 MB|9:39
+Qasida Sharah Part 008|||qa/QasidaSharah008.mp3|1.7 MB|14:41`.split('\n').map(l=>{ const p=l.split('|'); let t=p[0], dm=/^(\d{1,2}) ([A-Za-z]+) (\d{4})$/.exec(p[1]||''); if(/^Weekly Q&A$/.test(t) && dm) t='Weekly Q&A recorded on '+dm[1].padStart(2,'0')+'-'+dm[2]+'-'+dm[3]; return {t:t, d:p[1], p:p[2], u:B+p[3], s:p[4], m:p[5]}; }); })();
+const FZW = { lib:'https://jamiaturraza.com/component/option,com_ask/Itemid,142/view,search/', rec:'https://jamiaturraza.com/qaa-recordings' };
+const FZ = { web:'lib', tl:undefined, audio:null, cur:-1, q:'', n:30, rate:1, playing:false, err:'' };
+function fzHidden(){ try{ return !!(FB.appCfg||{}).fzHidden; }catch(e){ return false; } }
+function fzList(){
+  let a = FZ_BUILTIN.slice();
+  try{ const x = (FB.appCfg||{}).fz; if(Array.isArray(x)) a = a.concat(x); }catch(e){}
+  const T = FZ.tl || {};
+  return a.filter(i=>i && i.u && /^https?:\/\//i.test(i.u)).map(i=>{ const u = String(i.u).replace(/^http:\/\//i,'https://'), k = u.replace(/^https?:\/\/[^\/]+\/session\//i,'').replace(/\.mp3$/i,''), z = T[k]; return Object.assign({}, i, { u:u }, z && z.t ? { k:String(z.t), x:String(z.s||'') } : {}); });
+}
+function fzNorm(x){ return String(x||'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9\u0900-\u097f\u0600-\u06ff]+/g,' ').trim(); }
+function fzHay(i){ if(!i._h){ const f = String(i.u||'').replace(/^https?:\/\/[^\/]+\/session\//i,'').replace(/\.mp3$/i,'').replace(/\//g,' '); const t = fzNorm(i.t); i._h = ' '+t+' '+t.replace(/ and /g,' qa ')+' '+fzNorm(i.d)+' '+fzNorm(i.p)+' '+fzNorm(f)+' '+fzNorm(i.k)+' '+fzNorm(i.x)+' '; } return i._h; }
+function fzFiltered(){ const w = fzNorm(FZ.q).split(' ').filter(Boolean).map(x=>x==='q' ? 'qa' : x), a = fzList(); return w.length ? a.filter(i=>{ const h = fzHay(i); return w.every(x=>h.includes(x)); }) : a; }
+const fzE = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function fzFmt(t){ t = Math.max(0, Math.floor(t||0)); const h = Math.floor(t/3600), m = Math.floor(t%3600/60), s = t%60; return (h ? h+':'+String(m).padStart(2,'0') : m)+':'+String(s).padStart(2,'0'); }
+
+function fzPhoto(){ try{ const p = (FB.appCfg||{}).fzPhoto; return (typeof p==='string' && /^data:image\/(jpeg|png|webp);base64,/.test(p)) ? p : ''; }catch(e){ return ''; } }
+function fzLogoHtml(sz){
+  const p = fzPhoto();
+  if(p) return `<span style="display:inline-block;width:${sz}px;height:${sz}px;border-radius:50%;padding:3px;box-sizing:border-box;background:linear-gradient(135deg,#f3d98b,#b8892b);box-shadow:0 4px 14px rgba(0,0,0,.25);"><img src="${p}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;border:2px solid #fff;"></span>`;
+  return `<svg width="${sz}" height="${sz}" viewBox="0 0 120 120" style="display:block;filter:drop-shadow(0 4px 10px rgba(0,0,0,.28));"><defs><linearGradient id="fzg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e2a0"/><stop offset="1" stop-color="#b8892b"/></linearGradient><radialGradient id="fzb" cx=".5" cy=".4" r=".7"><stop offset="0" stop-color="#2a7a60"/><stop offset="1" stop-color="#0f3d2f"/></radialGradient></defs>
+    <circle cx="60" cy="60" r="57" fill="url(#fzg)"/><circle cx="60" cy="60" r="52" fill="url(#fzb)"/><circle cx="60" cy="60" r="46" fill="none" stroke="url(#fzg)" stroke-width="1.2" stroke-dasharray="2 3"/>
+    <path d="M60 14l4.5 7h-9z M60 106l4.5-7h-9z M14 60l7 4.5v-9z M106 60l-7 4.5v-9z" fill="url(#fzg)"/>
+    <text x="60" y="56" text-anchor="middle" font-size="22" textLength="66" lengthAdjust="spacingAndGlyphs" font-weight="700" fill="url(#fzg)" style="font-family:'Noto Naskh Arabic','Amiri','Scheherazade New','Traditional Arabic',serif;">تاج الشریعہ</text>
+    <path d="M34 68q26-9 52 0" fill="none" stroke="url(#fzg)" stroke-width="1.6" stroke-linecap="round"/>
+    <text x="60" y="84" text-anchor="middle" font-size="8.5" textLength="62" lengthAdjust="spacingAndGlyphs" fill="#f6e2a0" style="font-family:'Fraunces',Georgia,serif;">TAAJUSHSHARIAH</text></svg>`;
+}
+function fzPickPhoto(){
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = () => { const f = inp.files && inp.files[0]; if(!f) return; const r = new FileReader();
+    r.onload = () => { const im = new Image(); im.onload = async () => {
+      const c = document.createElement('canvas'), S = 220, k = Math.min(im.width, im.height); c.width = c.height = S;
+      c.getContext('2d').drawImage(im, (im.width-k)/2, (im.height-k)/2, k, k, 0, 0, S, S);
+      const d = c.toDataURL('image/jpeg', .78);
+      try{ await FB.db.collection('config').doc('app').set({ fzPhoto:d }, { merge:true }); showToast('Photo saved'); try{ renderApp(); }catch(e){} }catch(e){ showToast('Failed: '+((e&&e.message)||e)); } };
+      im.src = r.result; };
+    r.readAsDataURL(f); };
+  inp.click();
+}
+async function fzPhotoRemove(){ try{ await FB.db.collection('config').doc('app').set({ fzPhoto:firebase.firestore.FieldValue.delete() }, { merge:true }); showToast('Photo removed'); }catch(e){ showToast('Failed'); } }
+function fzCardHtml(){
+  if(fzHidden()) return '';
+  const n = fzList().length;
+  return `<button onclick="openScreen('fatawa')" style="display:flex;align-items:center;gap:14px;width:calc(100% - 36px);margin:10px 18px 4px;padding:16px;border:0;border-radius:20px;text-align:left;cursor:pointer;color:#fff;background:linear-gradient(135deg,#123128,#1C5C48 70%,#2a7a5f);box-shadow:0 8px 22px rgba(18,49,40,.28);">
+    <span style="flex:0 0 60px;height:60px;display:flex;align-items:center;justify-content:center;">${fzLogoHtml(60)}</span>
+    <span style="flex:1;min-width:0;"><span style="display:block;font:700 17px 'Fraunces',serif;">Fatawa Audio</span><span style="display:block;font-size:12.5px;opacity:.85;margin-top:3px;line-height:1.45;">Sunein Taajushshariah ke sawal-jawab${n?' · '+n+' recordings':''}</span></span>
+    <span style="font-size:20px;opacity:.8;">›</span></button>`;
+}
+const fzHome0 = screenHome;
+screenHome = function(){
+  let h = fzHome0.apply(this, arguments);
+  try{ h = h.replace('<button class="live-teaser"', fzCardHtml() + '<button class="live-teaser"'); }catch(e){}
+  return h;
+};
+function fzEnsure(){
+  if(FZ.audio) return FZ.audio;
+  const a = new Audio(); a.preload = 'none'; FZ.audio = a;
+  a.addEventListener('timeupdate', fzTick); a.addEventListener('loadedmetadata', fzTick);
+  a.addEventListener('play', ()=>{ FZ.playing = true; FZ.err = ''; fzPaint(); }); a.addEventListener('pause', ()=>{ FZ.playing = false; fzPaint(); });
+  a.addEventListener('ended', ()=>{ const l = fzFiltered(); if(FZ.cur+1 < l.length) fzPlay(FZ.cur+1); else { FZ.playing = false; fzPaint(); } });
+  a.addEventListener('error', ()=>{ FZ.err = 'This recording could not be loaded. Check your internet.'; FZ.playing = false; fzPaint(); });
+  return a;
+}
+function fzPlay(i){
+  const l = fzFiltered(), it = l[i]; if(!it) return; const a = fzEnsure();
+  if(FZ.cur === i && a.src){ a.paused ? a.play().catch(()=>{}) : a.pause(); return; }
+  FZ.cur = i; FZ.err = ''; a.src = it.u; a.playbackRate = FZ.rate; a.play().catch(()=>{});
+  try{ if('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title:it.t||'Fatawa', artist:'Taajushshariah', album:'Fatawa Audio' }); }catch(e){}
+  fzPaint(); try{ renderApp(); }catch(e){}
+}
+function fzWebOpen(k){ FZ.web = k; try{ if(FZ.audio) FZ.audio.pause(); }catch(e){} FZ.playing = false; openScreen('fatawaweb'); }
+function fzWebExt(){ const u = FZW[FZ.web] || FZW.lib; try{ if(!window.open(u,'_blank')) location.href = u; }catch(e){ location.href = u; } }
+function screenFatawaWeb(){
+  if(fzHidden()){ setTimeout(()=>{ try{ goHome(); }catch(e){} }, 0); return ''; }
+  const chip = (k,t)=>`<button onclick="fzWebOpen('${k}')" style="flex:1;padding:9px 6px;border-radius:12px;font-weight:700;font-size:12.5px;cursor:pointer;border:1.5px solid var(--forest,#1C5C48);${FZ.web===k?'background:var(--forest,#1C5C48);color:#fff;':'background:none;color:var(--forest,#1C5C48);'}">${t}</button>`;
+  return `<div class="topbar"><button class="iconbtn" onclick="openScreen('fatawa')">${icon('chevronLeft',22)}</button><h1>Sawal-Jawab Library</h1><button class="iconbtn" onclick="fzWebExt()" title="Open in browser" style="font-size:18px;">↗</button></div>
+  <div style="display:flex;gap:8px;padding:10px 14px 6px;">${chip('lib','Sawal-Jawab Library')}${chip('rec','Sab recordings')}</div>
+  <div style="padding:0 14px 6px;font-size:11.5px;color:var(--muted);line-height:1.5;">Page na khule ya adhoora dikhe to upar ↗ dabakar browser mein kholein. Source: jamiaturraza.com</div>
+  <div style="position:relative;height:calc(100dvh - 150px);min-height:420px;border-top:1px solid var(--paper-line);background:#fff;"><iframe src="${fzE(FZW[FZ.web]||FZW.lib)}" style="position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff;" allow="autoplay; fullscreen" referrerpolicy="no-referrer"></iframe></div>`;
+}
+function fzSeek(v){ const a = FZ.audio; if(a && isFinite(a.duration)) a.currentTime = a.duration * (Number(v)/1000); }
+function fzSkip(s){ const a = FZ.audio; if(a) a.currentTime = Math.max(0, Math.min(a.duration||1e9, a.currentTime + s)); }
+function fzRate(){ const r = [1,1.25,1.5,2,0.75]; FZ.rate = r[(r.indexOf(FZ.rate)+1)%r.length]; if(FZ.audio) FZ.audio.playbackRate = FZ.rate; fzPaint(); }
+function fzTick(){
+  const a = FZ.audio; if(!a) return; const s = document.getElementById('fz-seek'), c = document.getElementById('fz-cur'), d = document.getElementById('fz-dur');
+  if(s && !s.matches(':active') && isFinite(a.duration) && a.duration>0) s.value = Math.round(a.currentTime/a.duration*1000);
+  if(c) c.textContent = fzFmt(a.currentTime); if(d) d.textContent = isFinite(a.duration) ? fzFmt(a.duration) : '--:--';
+}
+function fzPaint(){
+  const b = document.getElementById('fz-pp'); if(b) b.innerHTML = FZ.playing ? '❚❚' : '▶';
+  const r = document.getElementById('fz-rate'); if(r) r.textContent = FZ.rate+'x';
+  const e = document.getElementById('fz-err'); if(e) e.textContent = FZ.err;
+  document.querySelectorAll('[data-fz]').forEach(x=>{ const on = +x.getAttribute('data-fz') === FZ.cur; x.style.background = on ? 'rgba(28,92,72,.12)' : 'transparent'; const ic = x.querySelector('.fz-ic'); if(ic) ic.innerHTML = on && FZ.playing ? '❚❚' : '▶'; });
+}
+function fzSearch(v){ FZ.q = v; FZ.n = 30; const f = fzFiltered(); const box = document.getElementById('fz-rows'); if(box){ box.innerHTML = fzRowsHtml(); fzPaint(); } }
+function fzMore(){ FZ.n += 30; const box = document.getElementById('fz-rows'); if(box){ box.innerHTML = fzRowsHtml(); fzPaint(); } }
+function fzRowsHtml(){
+  const l = fzFiltered();
+  if(!l.length) return `<div style="text-align:center;color:var(--muted);padding:40px 20px;font-size:13.5px;line-height:1.7;">${fzList().length ? 'No recording found.' : 'Recordings are being added. Please check back soon.'}</div>`;
+  const rows = l.slice(0, FZ.n).map((it,i)=>`<div data-fz="${i}" onclick="fzPlay(${i})" style="display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--paper-line);cursor:pointer;">
+    <span class="fz-ic" style="flex:0 0 38px;height:38px;border-radius:50%;background:var(--forest,#1C5C48);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;">▶</span>
+    <span style="flex:1;min-width:0;"><span style="display:block;font-size:14px;font-weight:600;line-height:1.4;">${fzE(it.k||it.t||'Fatawa')}</span><span style="display:block;font-size:11.5px;color:var(--muted);margin-top:2px;">${fzE((it.k ? [it.t, it.p] : [it.d, it.p]).filter(Boolean).join(' · '))}</span></span>
+    <span style="font-size:11.5px;color:var(--muted);text-align:right;white-space:nowrap;">${fzE(it.m||'')}${it.s?'<br>'+fzE(it.s):''}</span></div>`).join('');
+  return rows + (l.length > FZ.n ? `<div style="text-align:center;padding:14px;"><button class="btn-ghost" onclick="fzMore()">Show more (${l.length-FZ.n})</button></div>` : '');
+}
+function screenFatawa(){
+  if(fzHidden()){ setTimeout(()=>{ try{ goHome(); }catch(e){} }, 0); return ''; }
+  if(FZ.tl===undefined){ FZ.tl = null; try{ fetch('qa/titles.json').then(r=>r.ok?r.json():{}).then(j=>{ FZ.tl = (j && typeof j==='object') ? j : {}; try{ renderApp(); }catch(e){} }).catch(()=>{ FZ.tl = {}; }); }catch(e){ FZ.tl = {}; } }
+  const l = fzFiltered(), it = FZ.cur>=0 ? l[FZ.cur] : null;
+  const player = `<div style="position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--parchment,#fbf8ef);border-top:1px solid var(--paper-line);box-shadow:0 -6px 20px rgba(0,0,0,.12);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));${it?'':'display:none;'}">
+    <div style="font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${it?fzE(it.k||it.t):''}</div><div id="fz-err" style="font-size:11.5px;color:var(--ruby,#a33);min-height:0;">${fzE(FZ.err)}</div>
+    <input id="fz-seek" type="range" min="0" max="1000" value="0" oninput="fzSeek(this.value)" style="width:100%;margin:6px 0 2px;accent-color:#1C5C48;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;"><span id="fz-cur" style="font-size:11.5px;color:var(--muted);width:46px;">0:00</span>
+      <button onclick="fzSkip(-15)" style="border:0;background:none;font-size:13px;font-weight:700;color:var(--forest);cursor:pointer;">↺ 15</button>
+      <button id="fz-pp" onclick="fzPlay(${FZ.cur})" style="width:48px;height:48px;border-radius:50%;border:0;background:var(--forest,#1C5C48);color:#fff;font-size:16px;cursor:pointer;">${FZ.playing?'❚❚':'▶'}</button>
+      <button onclick="fzSkip(15)" style="border:0;background:none;font-size:13px;font-weight:700;color:var(--forest);cursor:pointer;">15 ↻</button>
+      <button id="fz-rate" onclick="fzRate()" style="border:1px solid var(--paper-line);background:none;border-radius:8px;padding:5px 8px;font-size:12px;font-weight:700;cursor:pointer;color:var(--ink);">${FZ.rate}x</button>
+      <span id="fz-dur" style="font-size:11.5px;color:var(--muted);width:46px;text-align:right;">--:--</span></div></div>`;
+  setTimeout(()=>{ fzTick(); fzPaint(); }, 0);
+  return `<div class="topbar"><button class="iconbtn" onclick="goHome()">${icon('chevronLeft',22)}</button><h1>Fatawa Audio</h1><div style="width:22px;"></div></div>
+  <div class="scroll" style="padding-bottom:${it?170:30}px;"><div style="text-align:center;padding:18px 18px 14px;margin:0 0 4px;background:linear-gradient(160deg,#0f3d2f,#1C5C48);color:#fff;"><div style="display:flex;justify-content:center;">${fzLogoHtml(112)}</div><div style="font:700 19px 'Fraunces',serif;margin-top:10px;">Fatawa Audio</div><div style="font-size:12px;opacity:.85;margin-top:3px;">Taajushshariah Mufti Akhtar Raza Khan Qadri</div></div><div style="padding:10px 18px 12px;"><div style="font-size:12.5px;color:var(--muted);line-height:1.6;margin-bottom:10px;">Weekly question-answer sessions of Taajushshariah Mufti Akhtar Raza Khan Qadri (rahmatullahi alaih). Tap any recording to listen.</div>
+  <button onclick="fzWebOpen('lib')" style="display:flex;align-items:center;gap:12px;width:100%;margin:0 0 10px;padding:13px 14px;border:1.5px solid var(--forest,#1C5C48);border-radius:14px;background:none;cursor:pointer;text-align:left;color:var(--forest,#1C5C48);"><span style="font-size:22px;">📚</span><span style="flex:1;"><span style="display:block;font-weight:800;font-size:14px;">Sawal-Jawab Library</span><span style="display:block;font-size:11.5px;color:var(--muted);margin-top:2px;">Saare sawal search karein (Jamia-tur-Raza)</span></span><span style="font-size:18px;">›</span></button>
+  <input type="search" placeholder="Search by topic, title, date or place" value="${fzE(FZ.q)}" oninput="fzSearch(this.value)" style="width:100%;box-sizing:border-box;padding:12px 14px;border:1.5px solid var(--paper-line);border-radius:14px;background:#fff;color:#1b1b1b;font-size:15px;outline:none;"></div>
+  <div id="fz-rows">${fzRowsHtml()}</div>
+  <div style="text-align:center;font-size:11px;color:var(--muted);padding:16px 20px 6px;line-height:1.6;">Recordings courtesy of Jamia-tur-Raza, Bareilly Sharif.</div></div>${player}`;
+}
+
+/* ===== Welcome sound: a 10-second salam plays when the app opens (admin can switch it off for everyone; each user can switch it off too) ===== */
+var WS = { done:false, a:null };
+function wsLocalOn(){ try{ return localStorage.getItem('dc:welcome-off')!=='1'; }catch(e){ return true; } }
+function wsSetLocal(on){ try{ on ? localStorage.removeItem('dc:welcome-off') : localStorage.setItem('dc:welcome-off','1'); }catch(e){} }
+function wsAdminOn(){ try{ if(FB.appCfg) localStorage.setItem('dc:welcome-admin-off', FB.appCfg.welcomeOff ? '1' : '0'); }catch(e){} try{ return FB.appCfg ? !FB.appCfg.welcomeOff : localStorage.getItem('dc:welcome-admin-off')!=='1'; }catch(e){ return true; } }
+function wsBoot(){
+  let n = 0; (function w(){ if(FB.appCfg || ++n > 12) wsPlay(); else setTimeout(w, 150); })();
+}
+function wsPlay(){
+  if(WS.done) return; WS.done = true;
+  try{ if(localStorage.getItem(SP_NAAT_KEY)) return; }catch(e){}            // the admin's own logo-screen naat takes over
+  if(!wsLocalOn() || !wsAdminOn()) return;
+  if(typeof azEl!=='undefined' && azEl && !azEl.paused) return;             // an azaan is already playing
+  try{
+    const a = new Audio('welcome.mp3'); a.volume = 0.9; a.preload = 'auto'; WS.a = a;
+    a.play().catch(()=>{
+      const kick = ()=>{ ['pointerdown','touchstart','keydown'].forEach(ev=>document.removeEventListener(ev, kick, true)); if(wsLocalOn() && wsAdminOn() && !(typeof azEl!=='undefined' && azEl && !azEl.paused)) a.play().catch(()=>{}); };
+      ['pointerdown','touchstart','keydown'].forEach(ev=>document.addEventListener(ev, kick, true));
+    });
+  }catch(e){}
+}
+function welcomeSettingsHtml(){
+  return `<div class="field"><label>Welcome sound</label>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.5;"><input type="checkbox" ${wsLocalOn()?'checked':''} onchange="wsSetLocal(this.checked)"><span>Play a short 10-second salam when the app opens${wsAdminOn()?'':' (currently switched off by the admin for everyone)'}.</span></label></div>`;
+}
+async function wsAdminSet(on){ try{ await FB.db.collection('config').doc('app').set({ welcomeOff: !on }, { merge:true }); showToast(on ? 'Welcome sound is ON for everyone' : 'Welcome sound is OFF for everyone'); }catch(e){ showToast('Failed: '+((e&&e.message)||e)); } }
+async function fzSetHidden(h){ try{ await FB.db.collection('config').doc('app').set({ fzHidden: !!h }, { merge:true }); showToast(h ? 'Taajushshariah section hidden' : 'Taajushshariah section visible'); try{ renderApp(); }catch(e){} }catch(e){ showToast('Failed: '+((e&&e.message)||e)); } }
+/* admin: paste the recordings, one per line */
+function fzParse(txt){
+  return String(txt||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean).map(line=>{
+    const p = line.split('|').map(x=>x.trim()); const u = p.find(x=>/^https?:\/\//i.test(x)); if(!u) return null;
+    const r = p.filter(x=>x!==u); return { t:(r[0]||'Fatawa').slice(0,90), d:(r[1]||'').slice(0,30), p:(r[2]||'').slice(0,30), u:u.slice(0,300) };
+  }).filter(Boolean);
+}
+async function fzSave(add){
+  const ta = document.getElementById('fz-ta'); const items = fzParse(ta && ta.value); if(!items.length){ showToast('No valid line found (each line needs an audio link)'); return; }
+  const old = add && Array.isArray((FB.appCfg||{}).fz) ? FB.appCfg.fz : [], seen = {}, all = old.concat(items).filter(i=>seen[i.u] ? false : (seen[i.u]=1)).slice(0,600);
+  try{ await FB.db.collection('config').doc('app').set({ fz:all }, { merge:true }); showToast(all.length+' recordings saved'); if(ta) ta.value = ''; try{ renderApp(); }catch(e){} }catch(e){ showToast('Failed: '+((e&&e.message)||e)); }
+}
+async function fzClear(){ if(!confirm('Remove all recordings from the app?')) return; try{ await FB.db.collection('config').doc('app').set({ fz:firebase.firestore.FieldValue.delete() }, { merge:true }); showToast('Removed'); }catch(e){ showToast('Failed'); } }
+const fzAdm0 = adminUpdateCardHtml;
+adminUpdateCardHtml = function(){
+  const n = Array.isArray((FB.appCfg||{}).fz) ? FB.appCfg.fz.length : 0;
+  const hid = fzHidden(), wOn = !((FB.appCfg||{}).welcomeOff);
+  return `<div class="fb-card"><h3>Show / hide sections &amp; sounds</h3>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.5;margin-bottom:10px;"><input type="checkbox" ${hid?'checked':''} onchange="fzSetHidden(this.checked)"><span><b>Hide the Taajushshariah section</b> (Fatawa Audio and Sawal-Jawab Library) from everyone. Untick to show it again.</span></label>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.5;"><input type="checkbox" ${wOn?'checked':''} onchange="wsAdminSet(this.checked)"><span><b>Welcome sound</b>: play a 10-second salam when the app opens (for everyone).</span></label></div>
+    <div class="fb-card"><h3>Fatawa Audio</h3><div class="fb-note">${n} recordings added by you. One line per recording: <b>Title | Date | Place | audio link (.mp3)</b></div>
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;"><span>${fzLogoHtml(44)}</span><button class="btn-ghost" onclick="fzPickPhoto()">Choose photo from gallery</button>${fzPhoto()?'<button class="btn-ghost" onclick="fzPhotoRemove()">Use emblem</button>':''}</div>
+    <textarea id="fz-ta" rows="5" placeholder="Weekly FZ 26-Jan-2016 | 26 January 2016 | Bareilly | https://example.com/a.mp3" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--paper-line);border-radius:10px;font-size:12.5px;"></textarea>
+    <div style="display:flex;gap:8px;margin-top:8px;"><button class="btn-primary" style="flex:1;" onclick="fzSave(true)">Add</button>${n?'<button class="btn-ghost" onclick="fzClear()">Remove all</button>':''}</div></div>` + fzAdm0.apply(this, arguments);
+};
 
 
 </script>

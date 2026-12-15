@@ -29,6 +29,10 @@ public class MainActivity extends BridgeActivity {
       getBridge().getWebView().addJavascriptInterface(new SawadNative(), "SawadNative");
     } catch (Exception e) {
     }
+    try {
+      getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);   // welcome sound / azaan can start without a tap
+    } catch (Exception e) {
+    }
     askRuntimePermissions();
   }
 

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
-    paths: [ 'index.html', 'manifest.webmanifest', 'sw.js', 'icon-*.png', 'azaan.mp3', 'assets/*', '.github/workflows/build-apk.yml', 'signing.gradle', 'MainActivity.java' ]
+    paths: [ 'index.html', 'manifest.webmanifest', 'sw.js', 'icon-*.png', 'azaan.mp3', 'assets/*', 'qa/*', 'azaan*.mp3', 'welcome.mp3', '.github/workflows/build-apk.yml', 'signing.gradle', 'MainActivity.java' ]
 permissions:
   contents: write
 jobs:
@@ -45,6 +45,8 @@ jobs:
         run: |
           mkdir -p /tmp/cap/www && cd /tmp/cap
           cp "$GITHUB_WORKSPACE"/index.html "$GITHUB_WORKSPACE"/manifest.webmanifest "$GITHUB_WORKSPACE"/sw.js "$GITHUB_WORKSPACE"/icon-*.png www/
+          if [ -d "$GITHUB_WORKSPACE/qa" ]; then cp -r "$GITHUB_WORKSPACE/qa" www/qa; fi
+          for f in azaan.mp3 azaan-fajr.mp3 azaan-zuhr.mp3 azaan-asr.mp3 azaan-maghrib.mp3 azaan-isha.mp3 welcome.mp3; do if [ -f "$GITHUB_WORKSPACE/$f" ]; then cp "$GITHUB_WORKSPACE/$f" www/; fi; done
           npm init -y >/dev/null
           npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/local-notifications@6
           npm i -D @capacitor/assets@3
@@ -54,7 +56,8 @@ jobs:
           # optional: your own azaan sound for the reminder (put azaan.mp3 in the repo)
           if [ -f "$GITHUB_WORKSPACE/azaan.mp3" ]; then mkdir -p android-res && echo '{"azaan":true}' > www/native.json; fi
           npx cap add android
-          if [ -f "$GITHUB_WORKSPACE/azaan.mp3" ]; then mkdir -p android/app/src/main/res/raw && cp "$GITHUB_WORKSPACE/azaan.mp3" android/app/src/main/res/raw/azaan.mp3; fi
+          NAT=""; if [ -f "$GITHUB_WORKSPACE/azaan-native.mp3" ]; then NAT="$GITHUB_WORKSPACE/azaan-native.mp3"; elif [ -f "$GITHUB_WORKSPACE/azaan.mp3" ]; then NAT="$GITHUB_WORKSPACE/azaan.mp3"; fi
+          if [ -n "$NAT" ]; then mkdir -p android/app/src/main/res/raw && cp "$NAT" android/app/src/main/res/raw/azaan.mp3; fi
           # app icon and splash screen
           mkdir -p assets && cp "$GITHUB_WORKSPACE"/assets/*.png assets/
           npx capacitor-assets generate --android --iconBackgroundColor '#0B231D' --splashBackgroundColor '#0B231D' || echo "icon step skipped"
