@@ -20,7 +20,8 @@ STEP 2 - FILES UPLOAD KARO
 1. Repo ke andar: "uploading an existing file" ya  Add file -> Upload files
 2. Yeh files ek saath chuno aur chhodo:
    index.html, manifest.webmanifest, sw.js, icon-192.png, icon-512.png, icon-512-maskable.png,
-   firebase.json, _headers, signing.gradle, MainActivity.java, .gitignore
+   firebase.json, _headers, signing.gradle, MainActivity.java, .gitignore,
+   welcome.mp3, azaan.mp3, azaan-native.mp3   (SOUND FILES - bina inke welcome tone aur azaan nahi bajenge)
 3. Neeche "Commit changes" dabao.
 
 Folder "assets" (APK ke icon/splash ke liye):
@@ -141,3 +142,28 @@ Suraksha
 ZAROORI SACH: UPI me paise apne-aap do jagah nahi bant sakte. Paise pehle owner ke account me aate hain; seller ko
 bhejna owner ke ek tap (UPI app) se hota hai. Poora automatic split chahiye to Razorpay Route / Cashfree Easy Split jaisa
 payment gateway + server lagega (KYC aur fees ke saath).
+
+
+=====================================================
+NAYA: ADMIN KA DALA HUA CONTENT AUTO 3 LANGUAGE ME (Gemini)
+=====================================================
+Update: GitHub me sirf index.html aur sw.js REPLACE karo. Firestore rules badalne ki zaroorat NAHI.
+
+Setup (sirf ek baar, admin phone par):
+1. aistudio.google.com/apikey se Gemini API key lo.
+2. App -> Admin -> "Languages (AI)" -> key paste karo -> Save. (Test key se check kar sakte ho.)
+3. "Translate everything now" dabao: purana saara content (articles, duas, categories...) 3 language me ban jata hai.
+
+Phir roz ka kaam:
+- Admin kuch bhi likhe (English / Hindi / Urdu / Roman Urdu / Hinglish) aur Save kare -> 5-15 second me Gemini
+  English + हिन्दी + اردو teeno bana ke item ke saath save kar deta hai.
+- User app me jo language (EN / हिं / اردو) chunta hai, wahi language me article / notice / Q&A / dua / banner dikhta hai.
+- Text edit karoge to apne aap dobara translate hoga.
+- Covered: Articles, Notices, Q&A (jawab diye hue), Duas, Categories, Banners, Scholars, Masjids, Shop products,
+  Tours, Naats.
+
+Zaroori baatein:
+- Key sirf usi phone me rehti hai (users ko nahi milti). Sirf wahi phone translate karta hai jisme key ho,
+  baaki users ko teeno language cloud se mil jati hain. Scholar kuch dale to translate tab hota hai jab key wala admin phone khula ho.
+- Google Cloud -> Credentials me is key ko "Generative Language API" tak restrict kar do.
+- Gemini ki free limit ho sakti hai; 429 aaye to 1 minute baad apne aap retry hota hai ya button dobara dabao.
