@@ -80,3 +80,10 @@ UPDATE (login):
   "Ask everyone to sign in ... when the app opens" ON karo. Kaun si feature Account maangti hai wo wahin "Guest vs Account" me.
 - Google login ab sirf pop-up se chalta hai (website par). APK ke andar Google login nahi dikhega, Email ya Mobile se login hoga.
 - Pehla admin: agar Staff access me "not on the staff team" dikhe aur abhi admin bana nahi, ab "Set up the admin" dikhta hai.
+
+
+ONLINE CLASSES (naya feature)
+- Admin > Online Classes: courses, lessons (video/PDF/link), live classes, payments (UPI+UTR approve), settings.
+- Hide/unhide: Admin > Features > "Online Classes" ya panel ke upar Hide/Unhide button.
+- NAYE firestore.rules zaroor publish karo (courseContent, coursePreview, enrollments add hue hain).
+- Video upload: Admin > Online Classes > Settings me Cloudinary cloud name + unsigned preset daalo.

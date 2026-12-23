@@ -751,7 +751,7 @@
   @keyframes spBar{ from{ left:-40%; } to{ left:100%; } }
 
   /* ================= STAFF GATE (hidden access) ================= */
-  .staff-gate{ position:fixed; inset:0; z-index:300; display:none; align-items:center; justify-content:center; padding:20px;
+  .staff-gate{ position:fixed; inset:0; z-index:2147483600; display:none; align-items:center; justify-content:center; padding:20px;
     background:radial-gradient(700px 500px at 50% 0%, rgba(28,92,72,.9), transparent 70%), linear-gradient(160deg,#0F3A2D,#0B231D 60%,#06130F); overflow-y:auto; }
   .staff-gate.show{ display:flex; }
   .sg-card{ width:100%; max-width:380px; background:var(--parchment); border:1px solid rgba(199,154,75,.5); border-radius:24px; padding:28px 24px 22px; box-shadow:0 30px 70px rgba(0,0,0,.45); animation:fadeSlideIn .35s ease; }
@@ -2097,6 +2097,9 @@ async function loadData(){
   if(!DATA.tours) DATA.tours = [];
   if(!DATA.travel) DATA.travel = {};
   if(!DATA.bookings) DATA.bookings = [];
+  if(!DATA.courses) DATA.courses = [];
+  if(!DATA.enrollments) DATA.enrollments = [];
+  if(!DATA.clsContent) DATA.clsContent = {};
   if(!DATA.reviews) DATA.reviews = [];
   if(!DATA.tools) DATA.tools = {};
   if(!DATA.posts) DATA.posts = [];
@@ -7422,6 +7425,7 @@ function screenHome(){
         ${DATA.banners.map((b,i)=>`<button class="banner-dot ${i===bannerIndex?'active':''}" onclick="goBanner(${i})" aria-label="Slide ${i+1}"></button>`).join('')}
       </div>`:''}
     </div>
+    <!--banner-end-->
 
     <button onclick="openScreen('prayer')" style="all:unset;cursor:pointer;display:block;width:100%;">
       <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px 0;">
@@ -7442,6 +7446,7 @@ function screenHome(){
 
     ${homeEngageHtml()}
 
+    <!--cats-start-->
     <div class="qgrid">
       <div class="qrow2">
         ${catCardHtml(DATA.categories[0], true)}
@@ -7453,6 +7458,7 @@ function screenHome(){
         ${catCardHtml(DATA.categories[4], false)}
       </div>
     </div>
+    <!--cats-end-->
 
     <button class="live-teaser" onclick="selectTab('live')" style="display:flex;align-items:center;gap:10px;width:calc(100% - 36px);margin:6px 18px 4px;border:1px solid var(--paper-line);background:var(--paper);border-radius:14px;padding:11px 13px;text-align:left;cursor:pointer;">
       <span style="width:9px;height:9px;border-radius:50%;background:${DATA.live.isLive?'#DC2626':'var(--muted)'};${DATA.live.isLive?'animation:pulseLive 1.8s infinite;':''}"></span>
@@ -7487,6 +7493,10 @@ function screenHome(){
         ${toolCardHtml('tauqeet','sun','Ilm-e-Tauqeet')}
         ${toolCardHtml('shop','bag',shopCfg().name)}
         ${toolCardHtml('travel','plane','Tours & Travel')}
+      </div>
+      <div class="qrow2" style="margin-top:10px;">
+        ${featOffSafe('classes') ? '' : `<button class="catcard card-in" onclick="CLS.view='list';CLS.tab='courses';openScreen('classes')"><div class="ci" style="background:linear-gradient(150deg, var(--gold), var(--forest-deep))">${icon('book',19,'var(--forest-deep)')}</div><div class="name">Online Classes</div></button>
+        <button class="catcard card-in" onclick="CLS.view='list';CLS.tab='live';openScreen('classes')"><div class="ci" style="background:linear-gradient(150deg, var(--gold), var(--forest-deep))">${icon('radio',19,'var(--forest-deep)')}</div><div class="name">Live Classes</div></button>`}
       </div>
       <div class="qrow3" style="margin-top:10px;">
         ${toolCardHtml('toolkit','grid','More Tools')}
@@ -9238,6 +9248,7 @@ function applyEntranceAnimations(){
     });
   }catch(e){}
 }
+function featOffSafe(id){ try{ return featOff(id); }catch(e){ return false; } }
 function renderApp(){
   if(appScreen.name!=='qibla' && compassActive) stopCompass();
   const phone = document.getElementById('phone');
@@ -9303,6 +9314,7 @@ function renderApp(){
   else if(appScreen.name==='posts') content = screenPosts();
   else if(appScreen.name==='sada') content = screenSada();
   else if(appScreen.name==='account') content = screenAccount();
+  else if(appScreen.name==='classes') content = screenClasses();
 
   const activeIdx = Math.max(0, NAV_ITEMS.findIndex(n=>n.id===appTab));
   const colWidth = 100 / NAV_ITEMS.length;
@@ -9533,6 +9545,7 @@ const ADMIN_NAV = [
   { id:'taj', label:'Taajushshariah', ic:'book' },
   { id:'shop', label:'Shop', ic:'bag' },
   { id:'travel', label:'Tours & Travel', ic:'plane' },
+  { id:'classes', label:'Online Classes', ic:'book' },
   { id:'tools', label:'Islamic Toolkit', ic:'calculator' },
   { id:'duas', label:'Duas', ic:'bookmarked' },
   { id:'live', label:'Live stream', ic:'radio' },
@@ -9571,6 +9584,7 @@ function renderAdmin(){
   else if(adminSection==='taj') html = adminTaj();
   else if(adminSection==='shop') html = adminShop();
   else if(adminSection==='travel') html = adminTravel();
+  else if(adminSection==='classes') html = adminClasses();
   else if(adminSection==='tools') html = adminTools();
   else if(adminSection==='duas') html = adminDuas();
   else if(adminSection==='live') html = adminLive();
@@ -12327,13 +12341,15 @@ service cloud.firestore {
     function adminDoc() { return get(/databases/$(database)/documents/config/admin).data; }
     function isAdmin() { return signedIn() && adminExists() && (adminDoc().uid == request.auth.uid || request.auth.uid in adminDoc().get('devices', [])); }
     function isStaff() { return isAdmin() || (signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid))); }
+    function canCourses() { return isAdmin() || (signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid)) && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.get('courses', false) == true); }
     function notBlocked() { return signedIn() && !exists(/databases/$(database)/documents/blocks/$(request.auth.uid)); }
     function myScholarId() { return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.get('scholarId', ''); }
 
     match /config/admin {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid && request.resource.data.devices == [request.auth.uid] && !adminExists();
-      allow update, delete: if isAdmin();
+      allow delete: if isAdmin() && request.auth.uid == resource.data.uid;
+      allow update: if isAdmin() && (request.auth.uid == resource.data.uid || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid','devices']));
       allow update: if signedIn() && adminExists() && request.auth.uid == adminDoc().get('credUid', '-') && request.resource.data.credUid == resource.data.credUid;
       allow update: if signedIn() && exists(/databases/$(database)/documents/adminClaim/$(request.auth.uid)) && request.resource.data.uid == request.auth.uid && request.resource.data.devices == [request.auth.uid] && request.resource.data.credUid == resource.data.credUid;
     }
@@ -12361,6 +12377,8 @@ service cloud.firestore {
         || (isStaff() && resource.data.type in ['articles', 'qa'] && request.resource.data.type in ['articles', 'qa'])
         || (isStaff() && resource.data.type == 'scholars' && myScholarId() == resource.data.id);
       allow delete: if isAdmin() || (isStaff() && resource.data.type in ['articles', 'qa']);
+      allow create, update: if canCourses() && request.resource.data.type == 'courses' && (resource == null || resource.data.type == 'courses');
+      allow delete: if canCourses() && resource.data.type == 'courses';
     }
     match /live/current {
       allow read: if signedIn();
@@ -12468,6 +12486,27 @@ service cloud.firestore {
     }
     match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /courseContent/{cid} {
+      allow read: if canCourses() || (signedIn() && resource.data.get('free', false) == true)
+        || (signedIn() && exists(/databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + cid))
+            && get(/databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + cid)).data.status == 'approved');
+      allow write: if canCourses();
+    }
+    match /coursePreview/{cid} {
+      allow read: if signedIn();
+      allow write: if canCourses();
+    }
+    match /enrollments/{id} {
+      allow read: if canCourses() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if notBlocked() && request.resource.data.uid == request.auth.uid && id == request.auth.uid + '_' + request.resource.data.cid
+        && request.resource.data.keys().hasOnly(['uid','cid','name','phone','utr','amount','status','at','title'])
+        && request.resource.data.status == 'pending' && request.resource.data.utr is string && request.resource.data.utr.size() == 12
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40;
+      allow update: if canCourses() || (signedIn() && resource.data.uid == request.auth.uid && resource.data.status == 'rejected'
+        && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly(['uid','cid','name','phone','utr','amount','status','at','title']));
+      allow delete: if canCourses();
     }
     match /media/{id} {
       allow read: if signedIn();
@@ -13832,7 +13871,7 @@ async function fbRecheckRole(){
    CLOUD CONTENT (CMS) — banners, articles (with images), categories, masjids,
    duas, scholars, settings and Q&A are shared through Firestore.
    ============================================================ */
-const CMS_TYPES = { categories:'arr', articles:'arr', banners:'arr', masjids:'arr', duas:'arr', scholars:'arr', settings:'obj', qa:'arr' };
+const CMS_TYPES = { categories:'arr', articles:'arr', banners:'arr', masjids:'arr', duas:'arr', scholars:'arr', settings:'obj', qa:'arr', courses:'arr' };
 const CMS_ALL = Object.keys(CMS_TYPES);
 const CMS = { last:{}, seeded:{}, base:{}, timer:null, started:false };
 function stable(o){
@@ -13919,7 +13958,7 @@ function cmsPush(){
 function cmsPushNow(force){
   if(!FB.on || !FB.staff) return 0;
   const admin = (FB.staff.role||'admin')==='admin';
-  const types = admin ? CMS_ALL : ['articles','qa','scholars'];
+  const types = admin ? CMS_ALL : ['articles','qa','scholars'].concat(FB.staff.courses ? ['courses'] : []);
   const ops = [];
   const col = FB.db.collection('cms');
   const sv = firebase.firestore.FieldValue.serverTimestamp();
@@ -13948,7 +13987,7 @@ function cmsPushNow(force){
     Object.keys(local).forEach((id, idx)=>{ if(force || !CMS.seeded[type] || local[id]!==last[id]) writeOne(id, idx); });
     if(CMS.seeded[type] || force){
       Object.keys(last).forEach(id=>{
-        if(!(id in local) && (admin || type==='articles' || type==='qa')){
+        if(!(id in local) && (admin || type==='articles' || type==='qa' || type==='courses')){
           ops.push(col.doc(cmsDocId(type, id)).delete()); delete last[id];
         }
       });
@@ -14037,7 +14076,7 @@ function staffTeamHtml(){
   <div class="field" style="margin-top:12px;"><label>ID code</label><input id="st-email" placeholder="Paste the person's ID code" style="font-family:monospace;font-size:11px;"></div>
   <div class="field-row"><div class="field"><label>Name</label><input id="st-name" placeholder="Optional"></div>
   <div class="field"><label>Role</label><select id="st-role"><option value="scholar">Scholar</option><option value="admin">Admin</option></select></div></div>
-  <button class="btn-primary" onclick="fbAddStaff()">${icon('plus',15,'#fff')} Add to team</button>`;
+  <button class="btn-primary" onclick="fbAddStaff()">${icon('plus',15,'#fff')} Add to team</button>${ownerBoxHtml(list)}`;
 }
 
 /* ---------- Images: banners + article thumbnails ---------- */
@@ -15810,7 +15849,7 @@ screenTauqeet = function(){
 /* ---- 2) Feature switches ---- */
 const FEAT_GROUPS = [
  { g:'Bottom tabs', items:[['live','Live stream','tab'],['qa','Q & A','tab'],['saved','Saved','tab']] },
- { g:'Home tools', items:[['qibla','Qibla'],['hijri','Hijri Date'],['zakat','Zakat'],['tasbih','Tasbih'],['names','99 Names'],['prayer','Prayer Times'],['qazaNamaz','Qaza Namaz'],['qazaRoza','Qaza Roza'],['sada','Sada-e-Noor'],['tauqeet','Ilm-e-Tauqeet'],['shop','Shop'],['travel','Tours & Travel'],['toolkit','More Tools (whole page)']] },
+ { g:'Home tools', items:[['qibla','Qibla'],['hijri','Hijri Date'],['zakat','Zakat'],['tasbih','Tasbih'],['names','99 Names'],['prayer','Prayer Times'],['qazaNamaz','Qaza Namaz'],['qazaRoza','Qaza Roza'],['sada','Sada-e-Noor'],['tauqeet','Ilm-e-Tauqeet'],['shop','Shop'],['travel','Tours & Travel'],['classes','Online Classes'],['toolkit','More Tools (whole page)']] },
  { g:'More tools', items:[['ramadan','Ramadan'],['events','Dates & Fasts'],['mirath','Mirath'],['azkar','Azkar'],['amal','Daily Amal'],['khatam','Quran Khatam'],['fitrana','Fitrana'],['qurbani','Qurbani'],['babynames','Baby Names'],['halalcheck','Halal Check']] },
  { g:'Community', items:[['naats','Naats'],['chat','Community Chat'],['notices','Notices'],['posts','Posts']] }
 ];
@@ -18449,34 +18488,48 @@ installApp = function(){ inInstall(); };
 /* ===== Native Android app: azaan reminders that ring even when the app is closed ===== */
 const NAT = { perm:null, last:0, msg:'', n:0, sound:null };
 function natLN(){ try{ return window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform() && Capacitor.Plugins && Capacitor.Plugins.LocalNotifications || null; }catch(e){ return null; } }
+function natBridge(){ try{ return (window.SawadNative && typeof SawadNative.nativeAzaan==='function' && SawadNative.nativeAzaan()) ? SawadNative : null; }catch(e){ return null; } }
 function natPrayerTimes(day){   // [{name, at:Date}] for one day, using the same engine and tune as the screen
   const d = new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()+day); let list = null;
   try{
     if(tqActive()){ const t = tqTimes(userLocation.lat, userLocation.lon, d), f = x=>x==null?null:tqMin2s(x); list = [['Fajr',f(t.Fajr)],['Zuhr',f(t.Dhuhr)],['Asr',f(t.Asr)],['Maghrib',f(t.Maghrib)],['Isha',f(t.Isha)]].map(([n,s])=>[n,s&&tuneTime(s, prayerTune[n])]); }
   }catch(e){}
-  if(!list){ list = getPrayerList().filter(p=>/^(Fajr|Zuhr|Asr|Maghrib|Isha)$/.test(p.name)).map(p=>[p.name,p.time]); }   // today's times repeated; refreshed whenever the app opens
+  if(!list){ if(day>2) return []; list = getPrayerList().filter(p=>/^(Fajr|Zuhr|Asr|Maghrib|Isha)$/.test(p.name)).map(p=>[p.name,p.time]); }   // today's times repeated; refreshed whenever the app opens
   return list.filter(x=>x[1] && /\d/.test(x[1])).map(([n,s])=>{ const m = parseTimeToMinutes(s), at = new Date(d); at.setHours(Math.floor(m/60), m%60, 0, 0); return { name:n, at }; });
 }
 async function natSchedule(force){
-  const LN = natLN(); if(!LN) return;
+  const LN = natLN(), NB = natBridge(); if(!LN && !NB) return;
   if(!force && Date.now()-NAT.last < 20000) return; if(NAT.busy){ NAT.again = true; return; } NAT.busy = true; NAT.last = Date.now();
   try{
-    let p = await LN.checkPermissions(); if(p.display!=='granted'){ p = await LN.requestPermissions(); }
-    NAT.perm = p.display; if(p.display!=='granted'){ NAT.msg = 'Notifications are blocked. Allow them in phone Settings > Apps > this app > Notifications.'; return; }
-    try{ if(LN.checkExactNotificationSetting){ const e = await LN.checkExactNotificationSetting(); NAT.exact = e.exact_alarm; } }catch(e){}
-    if(NAT.sound===null){ try{ const r = await fetch('native.json'); NAT.sound = !!(await r.json()).azaan; }catch(e){ NAT.sound = false; } }
-    try{ await LN.createChannel({ id:NAT.sound?'azaan2':'azaan', name:'Azaan / prayer time', description:'Prayer time reminders', importance:5, visibility:1, vibration:true, lights:true, ...(NAT.sound?{ sound:'azaan.mp3' }:{}) }); }catch(e){}
-    const pend = await LN.getPending(); const mine = (pend.notifications||[]).filter(n=>+n.id>=101 && +n.id<=300); if(mine.length) await LN.cancel({ notifications:mine.map(n=>({ id:n.id })) });
+    let warn = '';
+    if(LN){
+      let p = await LN.checkPermissions(); if(p.display!=='granted'){ p = await LN.requestPermissions(); }
+      NAT.perm = p.display;
+      if(p.display!=='granted'){ if(!NB){ NAT.msg = 'Notifications are blocked. Allow them in phone Settings > Apps > this app > Notifications.'; return; } warn = ' Notifications are blocked, so the azaan will play but no banner will show (Settings > Apps > this app > Notifications).'; }
+      if(!NB){ try{ if(LN.checkExactNotificationSetting){ const e = await LN.checkExactNotificationSetting(); NAT.exact = e.exact_alarm; } }catch(e){} }
+    }
+    if(!NB && NAT.sound===null){ try{ const r = await fetch('native.json'); NAT.sound = !!(await r.json()).azaan; }catch(e){ NAT.sound = false; } }
+    if(!NB) try{ await LN.createChannel({ id:NAT.sound?'azaan2':'azaan', name:'Azaan / prayer time', description:'Prayer time reminders', importance:5, visibility:1, vibration:true, lights:true, ...(NAT.sound?{ sound:'azaan.mp3' }:{}) }); }catch(e){}
+    if(LN){ const pend = await LN.getPending(); const mine = (pend.notifications||[]).filter(n=>(+n.id>=101 && +n.id<=300) || (NB && +n.id===99)); if(mine.length) await LN.cancel({ notifications:mine.map(n=>({ id:n.id })) }); }
     const items = [], now = Date.now(); let id = 100;
-    for(let day=0; day<7; day++) natPrayerTimes(day).forEach(x=>{ id++; if(x.at.getTime()>now+5000 && prayerAlerts[x.name]!==false) items.push({ id, title:x.name+' time', body:'It is time for '+x.name+' prayer.', schedule:{ at:x.at, allowWhileIdle:true }, channelId:NAT.sound?'azaan2':'azaan', ongoing:false, autoCancel:true }); });
-    items.sort((a,b)=>a.schedule.at-b.schedule.at); const list = items.slice(0,60);
-    if(list.length) await LN.schedule({ notifications:list });
-    NAT.n = list.length; NAT.msg = list.length ? 'Scheduled '+list.length+' prayer reminders (next 7 days).' : 'No prayer is switched on. Turn on the bell next to a prayer.';
+    for(let day=0; day<(NB?14:7); day++) natPrayerTimes(day).forEach(x=>{ id++; if(x.at.getTime()>now+5000 && prayerAlerts[x.name]!==false) items.push({ id, title:x.name+' time', body:'It is time for '+x.name+' prayer.', schedule:{ at:x.at, allowWhileIdle:true }, channelId:NAT.sound?'azaan2':'azaan', ongoing:false, autoCancel:true }); });
+    items.sort((a,b)=>a.schedule.at-b.schedule.at);
+    if(NB){   // the phone's own alarm + a service that plays res/raw/azaan.mp3 (works with the app closed)
+      const arr = items.slice(0,70).map(i=>({ id:i.id, name:i.title.replace(/ time$/,''), at:i.schedule.at.getTime() }));
+      const n = NB.scheduleAzaan(JSON.stringify(arr)); NAT.exact = true; NAT.n = n;
+      NAT.msg = n>0 ? 'Azaan is set for the next '+n+' prayers and will play even when the app is closed.'+warn : n===0 ? 'No prayer is switched on. Turn on the bell next to a prayer.' : 'Could not set the azaan alarms. Open Settings > Apps > this app and allow alarms.';
+    } else {
+      const list = items.slice(0,60);
+      if(list.length) await LN.schedule({ notifications:list });
+      NAT.n = list.length; NAT.msg = list.length ? 'Scheduled '+list.length+' prayer reminders (next 7 days).' : 'No prayer is switched on. Turn on the bell next to a prayer.';
+    }
   }catch(e){ NAT.msg = 'Could not schedule: '+(e.message||e); }
   finally{ NAT.busy = false; if(NAT.again){ NAT.again = false; setTimeout(()=>natSchedule(true), 800); } }
   try{ if(typeof renderApp==='function' && appScreen && /^(settings|prayer|more|account)/.test(appScreen.name||'')) renderApp(); }catch(e){}
 }
 async function natTest(){
+  const NB = natBridge();
+  if(NB){ try{ await natSchedule(true); if(NB.testAzaan(10)) showToast('Close the app now. The azaan will play in 10 seconds.'); else showToast('Could not set the test alarm'); }catch(e){ showToast('Test failed: '+(e.message||e)); } return; }
   const LN = natLN(); if(!LN){ showToast('This works inside the Android app'); return; }
   try{ let p = await LN.checkPermissions(); if(p.display!=='granted') p = await LN.requestPermissions(); if(p.display!=='granted'){ showToast('Allow notifications first'); return; }
     await natSchedule(true);
@@ -18492,7 +18545,7 @@ function natCardHtml(){
   return `<div class="field"><label>Azaan when the app is closed</label>
     <div style="font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:8px;">${escapeHtml(NAT.msg || 'Reminders are set automatically for the next 7 days and refreshed each time you open the app.')}</div>
     ${NAT.exact===false?`<div class="qv-warn" style="margin:0 0 8px;">Android needs "Alarms &amp; reminders" permission to ring exactly on time. <u onclick="natExact()">Allow it</u></div>`:''}
-    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-primary" onclick="natSchedule(true).then(()=>showToast(NAT.msg))">Refresh reminders</button><button class="btn-ghost" onclick="natTest()">Test in 10 seconds</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-primary" onclick="natSchedule(true).then(()=>showToast(NAT.msg))">Refresh reminders</button><button class="btn-ghost" onclick="natTest()">Test in 10 seconds</button>${natBridge()?'<button class="btn-ghost" onclick="SawadNative.stopAzaan()">Stop azaan</button>':''}</div>
     <div style="font-size:11.5px;color:var(--muted);line-height:1.6;margin-top:8px;">If your phone is Xiaomi, Oppo, Vivo, Realme or Samsung: open Settings &gt; Apps &gt; this app &gt; Battery and choose <b>Unrestricted</b> (and turn on <b>Autostart</b> if shown). Otherwise the phone may block the reminder.</div></div>`;
 }
 const __azsHtml = azaanSettingsHtml;
@@ -20315,7 +20368,7 @@ nickEdit = function(){ const r = shareNickEdit0.apply(this, arguments); try{ umR
 async function secRecover(){
   const g = id => ((document.getElementById(id)||{}).value||'').trim(), er = m=>{ const x = document.getElementById('rc-err'); if(x) x.textContent = m; };
   const email = g('rc-em').toLowerCase(), pw = (document.getElementById('rc-pw')||{}).value||'';
-  if(!email || !pw){ er('Admin email aur password daaliye'); return; }
+  if(!email || !pw){ er('Email aur password daaliye'); return; }
   er('Checking...');
   try{
     const v = await secVerify(email, pw);
@@ -20323,7 +20376,7 @@ async function secRecover(){
     await v.au.app.firestore().collection('config').doc('admin').update({ uid:FB.net.uid, devices:[FB.net.uid].concat(co0), ts:firebase.firestore.FieldValue.serverTimestamp() });
     try{ await v.au.signOut(); }catch(e){}
     try{ localStorage.setItem('dc:adm-email', email); localStorage.setItem('dc:adm-keep', String(Date.now())); }catch(e){}
-    showToast('Done. Ye phone ab admin hai.'); setTimeout(()=>location.reload(), 900);
+    showToast('Signed in'); setTimeout(()=>location.reload(), 900);
   }catch(e){ er(/permission/i.test((e&&e.message)||'') ? 'Firebase rules abhi purane hain. Naye firestore.rules publish kijiye (Firebase → Firestore → Rules).' : secFriendly(e)); }
 }
 const shareGate0 = staffGateRender;
@@ -20334,10 +20387,10 @@ staffGateRender = function(){
     if(g && g.classList.contains('show') && !g.dataset.sec && FB.on && a && a.credUid && !secIsMasterDevice() && window.__rcOpen && !document.getElementById('rc-em')){
       const c = g.querySelector('.sg-card'); if(!c) return r;
       const d = document.createElement('div'); d.style.cssText = 'margin-top:14px;padding-top:12px;border-top:1px solid var(--paper-line,#d8cfb8);text-align:left;';
-      d.innerHTML = `<details open><summary style="cursor:pointer;font-weight:700;font-size:13px;">Admin on a new / reset phone? Sign in with email</summary><div style="height:8px;"></div><div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Naya phone ya app dobara install kiya? Admin email aur password se yahi phone admin ban jayega.</div>
-        <input id="rc-em" type="email" placeholder="Admin email" value="${escapeHtml((function(){ try{ return localStorage.getItem('dc:adm-email')||''; }catch(e){ return ''; } })())}" style="width:100%;padding:11px;border:1px solid var(--paper-line,#d8cfb8);border-radius:10px;box-sizing:border-box;margin-bottom:6px;">
-        <input id="rc-pw" type="password" placeholder="Admin password" style="width:100%;padding:11px;border:1px solid var(--paper-line,#d8cfb8);border-radius:10px;box-sizing:border-box;" onkeydown="if(event.key==='Enter') secRecover()">
-        <div id="rc-err" style="color:var(--ruby,#a33);font-size:12px;min-height:16px;margin:4px 0;"></div><button class="btn-primary" style="width:100%;" onclick="secRecover()">Make this phone admin</button></details>`;
+      d.innerHTML = `<details open><summary style="cursor:pointer;font-weight:700;font-size:13px;">Team sign-in</summary><div style="height:8px;"></div><div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Sign in with your email and password.</div>
+        <input id="rc-em" type="email" placeholder="Email" value="${escapeHtml((function(){ try{ return localStorage.getItem('dc:adm-email')||''; }catch(e){ return ''; } })())}" style="width:100%;padding:11px;border:1px solid var(--paper-line,#d8cfb8);border-radius:10px;box-sizing:border-box;margin-bottom:6px;">
+        <input id="rc-pw" type="password" placeholder="Password" style="width:100%;padding:11px;border:1px solid var(--paper-line,#d8cfb8);border-radius:10px;box-sizing:border-box;" onkeydown="if(event.key==='Enter') secRecover()">
+        <div id="rc-err" style="color:var(--ruby,#a33);font-size:12px;min-height:16px;margin:4px 0;"></div><button class="btn-primary" style="width:100%;" onclick="secRecover()">Sign in</button></details>`;
       c.appendChild(d);
     }
   }catch(e){}
@@ -20598,6 +20651,45 @@ const teamBrand0 = brandTap, teamVer0 = versionTap, teamSet0 = settingsHtml;
 brandTap = function(){ if(!teamIsStaff()) return; return teamBrand0.apply(this, arguments); };
 versionTap = function(){ if(!staffAllowed('admin')) return; return teamVer0.apply(this, arguments); };
 settingsHtml = function(){ if(!staffAllowed('admin')){ adminRevealed = false; } return teamSet0.apply(this, arguments); };
+
+/* ===== ADMIN ACCESS FIX =====
+   Google / Gmail / email / mobile sign-in (Account) only makes a normal USER account. The admin is one trusted PHONE (config/admin).
+   1) a real admin phone now sees "Admin panel" in Settings by itself (no 7 taps on the version line any more)
+   2) a phone that is not the admin yet can reach "Admin sign-in" from Settings -> Staff login (it was a dead end before) */
+(function(){
+  const __set2 = settingsHtml;
+  settingsHtml = function(){
+    try{ if(!staffAllowed('admin')) adminRevealed = false; else if(sessionStorage.getItem('dc:admin-hid')!=='1') adminRevealed = true; }catch(e){}
+    return __set2.apply(this, arguments);
+  };
+  const __hide = hideAdminOption;
+  hideAdminOption = function(){ try{ sessionStorage.setItem('dc:admin-hid','1'); }catch(e){} return __hide.apply(this, arguments); };
+  const __vt = versionTap;
+  versionTap = function(){ try{ sessionStorage.removeItem('dc:admin-hid'); }catch(e){} return __vt.apply(this, arguments); };
+
+  function admGateUi(){
+    const g = staffGateEl(); if(!g) return; g.dataset.adm = '1'; g.classList.add('show');
+    let card = ''; try{ card = fbAdminCardHtml(); }catch(e){ card = '<div class="fb-note">Could not open the admin sign-in. Check the internet and try again.</div>'; }
+    g.innerHTML = `<div class="sg-card" style="max-height:90vh;overflow:auto;text-align:left;"><h2 style="text-align:center;">Admin sign-in</h2>
+      <div class="fb-note" style="margin:0 0 10px;">Signing in with Google, Gmail, email or mobile number creates a normal <b>user account</b> - it does not make anyone an admin. The admin is one trusted <b>phone</b>. To use THIS phone as admin: enter the admin email and password below, then approve the request on the current admin phone (Admin &rarr; Firebase).</div>
+      ${card}<button class="sg-x" style="margin-top:8px;" onclick="admGateBack()">Back</button></div>`;
+  }
+  window.admGateUi = admGateUi;
+  window.admGateBack = function(){ const g = staffGateEl(); if(g) delete g.dataset.adm; staffGateRender(); };
+
+  const __gate3 = staffGateRender;
+  staffGateRender = function(){
+    const g = staffGateEl();
+    if(g && g.dataset.adm==='1' && g.classList.contains('show')){ if(staffAllowed('admin')){ delete g.dataset.adm; } else { admGateUi(); return; } }
+    const r = __gate3.apply(this, arguments);
+    return r;
+  };
+  const __secR = secRender;
+  secRender = function(){ const r = __secR.apply(this, arguments); try{ const g = staffGateEl(); if(g && g.dataset.adm==='1' && g.classList.contains('show')) admGateUi(); }catch(e){} return r; };
+  const __close = closeStaffGate;
+  closeStaffGate = function(){ try{ const g = staffGateEl(); if(g) delete g.dataset.adm; }catch(e){} return __close.apply(this, arguments); };
+  setInterval(()=>{ try{ const g = staffGateEl(); if(g && g.dataset.adm==='1' && g.classList.contains('show') && staffAllowed('admin')){ delete g.dataset.adm; staffGateRender(); } }catch(e){} }, 2500);
+})();
 
 /* ---- one account works on at most 3 phones ---- */
 const ACCT_MAX = 3;
@@ -21325,6 +21417,1116 @@ adminUpdateCardHtml = function(){
 };
 
 
+
+window.__rcOpen = true;   // email + password sign-in is shown without any hidden gesture
+/* ===== GMAIL = ADMIN LOGIN =====
+   The admin registers their Gmail once (on the main admin phone: Admin -> Firebase -> "Admin Gmail login", or just by signing in with Gmail there).
+   After that, signing in with that Gmail on ANY phone (Account -> Continue with Google) makes that phone an admin. The server decides by the
+   Google account's id (it is listed in config/admin.devices), so nobody can fake it. Everybody else sees no admin option anywhere. */
+async function gmRegister(uid, email, name){
+  const U = firebase.firestore.FieldValue, up = { devices:U.arrayUnion(uid) };
+  up['co.'+uid] = { nick:String(name || String(email||'').split('@')[0] || 'Admin').slice(0,20), email:String(email||'').toLowerCase(), gm:true, at:Date.now() };
+  await FB.db.collection('config').doc('admin').update(up);
+}
+function gmFriendly(e){
+  const c = (e && e.code) || '';
+  if(c.includes('popup-closed') || c.includes('cancelled')) return '';
+  if(c.includes('popup-blocked') || c.includes('operation-not-supported') || c.includes('web-storage-unsupported')) return 'Your browser blocked the Google window. Allow pop-ups for this site and try again.';
+  if(c.includes('operation-not-allowed')) return 'Firebase -> Authentication -> Sign-in method: turn Google ON.';
+  if(c.includes('unauthorized-domain')) return 'Firebase -> Authentication -> Settings -> Authorized domains: add this website.';
+  if(/permission/i.test((e&&e.message)||'')) return 'Permission denied. Publish the latest Firestore rules.';
+  return (e && e.message) || 'Google sign-in failed';
+}
+async function gmAddPopup(){
+  if(!secIsMasterDevice()){ showToast('Only the main admin phone can add a Gmail'); return; }
+  const er = document.getElementById('gm-err'); if(er) er.textContent = '';
+  try{
+    const au = await secAuth(), pr = new firebase.auth.GoogleAuthProvider(); pr.setCustomParameters({ prompt:'select_account' });
+    const res = await au.signInWithPopup(pr), u = res.user; try{ await au.signOut(); }catch(e){}
+    await gmRegister(u.uid, u.email, u.displayName);
+    showToast(u.email+' can now open the admin panel on any phone'); try{ renderAdmin(); }catch(e){}
+  }catch(e){ const m = gmFriendly(e); if(m){ if(er) er.textContent = m; else showToast(m); } }
+}
+function gmList(){ const a = secAdminDoc() || {}, co = a.co || {}; return Object.keys(co).filter(k=>co[k] && co[k].gm).map(k=>({ uid:k, email:co[k].email||'', nick:co[k].nick||'' })); }
+function gmCardHtml(){
+  const L = gmList();
+  return `<div class="fb-card"><h3>Admin Gmail login</h3>
+    <div class="fb-note" style="margin:0 0 8px;">Add your Gmail here once. After that, signing in with that Gmail on any phone (Account &rarr; Continue with Google) opens the admin panel there. Other people never see an admin option.</div>
+    ${L.length ? L.map(x=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--paper-line,#d8cfb8);"><span style="flex:1;word-break:break-all;">${escapeHtml(x.email||x.nick)}</span><button class="btn-ghost" onclick="teamRemove('${escapeHtml(x.uid)}')">Remove</button></div>`).join('') : '<div class="fb-note" style="margin:0 0 8px;">No Gmail added yet.</div>'}
+    <div id="gm-err" style="color:var(--ruby,#a33);font-size:12px;min-height:16px;margin:6px 0 2px;"></div>
+    <button class="btn-primary" onclick="gmAddPopup()">Add my Gmail as admin login</button></div>`;
+}
+const __gmCard = fbAdminCardHtml;
+fbAdminCardHtml = function(){ let h = __gmCard.apply(this, arguments); try{ if(secIsMasterDevice()) h += gmCardHtml(); }catch(e){} return h; };
+
+/* after a Google sign-in: a registered admin Gmail turns this phone into an admin phone; on the main admin phone any Gmail is remembered */
+async function gmAfterLogin(res){
+  const u = res && res.user; if(!u || !FB.on || !FB.auth || !FB.net) return;
+  const a = FB.net._admin; if(!a) return;
+  const isAdm = a.uid===u.uid || (Array.isArray(a.devices) && a.devices.indexOf(u.uid)>=0);
+  if(!isAdm){
+    if(secIsMasterDevice()){ try{ await gmRegister(u.uid, u.email, u.displayName); showToast('This Gmail can now open the admin panel on any phone'); }catch(e){} }
+    return;
+  }
+  if(FB.net.uid===u.uid || !res.credential) return;
+  await FB.auth.signInWithCredential(res.credential);                       // this phone now carries the admin's Google identity
+  showToast('Admin login done'); setTimeout(()=>location.reload(), 700);
+}
+acctGoogle = async function(){
+  const er = document.getElementById('ac-err'); if(er){ er.style.color = '#B3261E'; er.textContent = ''; }
+  if(!acctOn()){ if(er) er.textContent = 'Google sign-in will work as soon as Firebase is connected'; return; }
+  try{ if(window.SawadNative || (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())){ if(er) er.textContent = 'Google sign-in is not available inside the app yet. Please use Email or Mobile number.'; return; } }catch(e){}
+  try{
+    await acctInit(); const au = ACCT.app.auth(), pr = new firebase.auth.GoogleAuthProvider(); pr.setCustomParameters({ prompt:'select_account' });
+    const res = await au.signInWithPopup(pr); closeModal(); showToast('Signed in with Google');
+    try{ await gmAfterLogin(res); }catch(e){ console.warn('gm admin', e); }
+  }catch(e){
+    const c = (e && e.code) || ''; if(c.includes('popup-closed') || c.includes('cancelled')) return;
+    let m = 'Google sign-in failed ('+(c||(e&&e.message)||'error')+'). Please use Email or Mobile number.';
+    if(c.includes('popup-blocked') || c.includes('operation-not-supported') || c.includes('web-storage-unsupported')) m = 'Your browser blocked the Google window. Allow pop-ups for this site, or use Email / Mobile number.';
+    else if(c.includes('operation-not-allowed')) m = 'Admin must enable Google in Firebase: Authentication > Sign-in method > Google';
+    else if(c.includes('unauthorized-domain')) m = 'Add this website address in Firebase: Authentication > Settings > Authorized domains';
+    if(er) er.textContent = m;
+  }
+};
+/* signing out of the account also takes the admin identity off this phone */
+const __gmOut = acctOut;
+acctOut = async function(){
+  await __gmOut.apply(this, arguments);
+  try{ const cu = FB.auth && FB.auth.currentUser; if(cu && !cu.isAnonymous && (cu.providerData||[]).some(x=>x.providerId==='google.com') && !secIsMasterDevice()){ await FB.auth.signOut(); setTimeout(()=>location.reload(), 500); } }catch(e){}
+};
+
+/* ordinary users never see the words "admin": no Shop / Travel / Admin rows, no admin wording in the gate */
+I18N['Only the team can read it'] = { hi:'सिर्फ़ टीम पढ़ सकती है', ur:'صرف ٹیم پڑھ سکتی ہے' };
+const __gmSet = settingsHtml;
+settingsHtml = function(){
+  let h = __gmSet.apply(this, arguments);
+  try{
+    h = h.replace('Only the admin can read it', 'Only the team can read it');
+    /* Seller, Scholar and Travel logins stay visible to everyone; only the owner/admin entry stays hidden */
+    h = h.replace('<b>Staff login</b><span class="s">Scholars and masjid staff</span>', '<b>Scholar login</b><span class="s">Scholars and masjid staff</span>')
+         .replace('<b>Shop panel</b><span class="s">Products and orders</span>', '<b>Seller login</b><span class="s">Shop owners: products and orders</span>')
+         .replace('<b>Travel panel</b><span class="s">Packages and bookings</span>', '<b>Travel login</b><span class="s">Tours team: packages and bookings</span>');
+  }catch(e){}
+  return h;
+};
+const __gmGate = staffGateRender;
+staffGateRender = function(){
+  const r = __gmGate.apply(this, arguments);
+  try{
+    const g = staffGateEl(); if(g && g.classList.contains('show') && !staffAllowed('admin')){
+      g.querySelectorAll('.sub').forEach(e=>{ if(/Ask an admin to add/.test(e.innerHTML)) e.innerHTML = e.innerHTML.replace('Ask an admin to add', 'Ask the team lead to add'); });
+    }
+  }catch(e){}
+  return r;
+};
+
+
+/* ===== ADMIN SECURITY TAB + ISLAMIC DATES COUNTDOWN ===== */
+const SECX = { log:null, logErr:'', logBusy:false, pinMsg:'' };
+const secxLs = (k,v)=>{ try{ if(v===undefined) return localStorage.getItem(k); if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v); }catch(e){} return null; };
+async function secxHash(pin, salt){
+  const t = salt+':'+pin;
+  try{ if(window.crypto && crypto.subtle){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join(''); } }catch(e){}
+  let h = 5381; for(let i=0;i<t.length;i++){ h = ((h<<5)+h+t.charCodeAt(i))>>>0; } return 'f'+h.toString(16);
+}
+function secxPinCfg(){ try{ return JSON.parse(secxLs('dc:pin')||'null'); }catch(e){ return null; } }
+function secxIdleMin(){ const n = +secxLs('dc:pin-idle'); return n>0 ? n : 5; }
+function secxUnlocked(){ const t = +sessionStorage.getItem('dc:pin-ok')||0; return !!t; }
+let secxLast = Date.now();
+['click','touchstart','keydown'].forEach(ev=>document.addEventListener(ev, ()=>{ secxLast = Date.now(); }, true));
+function secxLockNow(){ try{ sessionStorage.removeItem('dc:pin-ok'); }catch(e){} try{ if(document.getElementById('admin-main')) renderAdmin(); }catch(e){} }
+function secxIdleCheck(){
+  try{
+    if(!secxPinCfg() || !secxUnlocked()) return;
+    if(Date.now()-secxLast > secxIdleMin()*60000){ secxLockNow(); }
+  }catch(e){}
+}
+setInterval(secxIdleCheck, 10000);
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) secxIdleCheck(); });
+function secxLocked(){ return !!secxPinCfg() && !secxUnlocked(); }
+
+function secxLockHtml(){
+  const f = JSON.parse(secxLs('dc:pin-fail')||'{"n":0,"until":0}'), wait = Math.ceil((f.until-Date.now())/60000);
+  return `<div style="max-width:340px;margin:60px auto;text-align:center;">
+    <div style="font-size:42px;">🔒</div>
+    <h2 style="margin:8px 0;">Panel locked</h2>
+    <div class="sub" style="margin-bottom:14px;">Enter your PIN to continue</div>
+    <input id="sx-unlock" type="password" inputmode="numeric" maxlength="12" placeholder="PIN" onkeydown="if(event.key==='Enter')secxUnlock()" style="width:100%;padding:13px;font-size:20px;text-align:center;letter-spacing:6px;border:1px solid var(--paper-line,#d8cfb8);border-radius:12px;box-sizing:border-box;">
+    <button class="btn" onclick="secxUnlock()" style="margin-top:10px;width:100%;">Unlock</button>
+    <div id="sx-unlock-err" style="color:#b42318;font-size:13px;margin-top:8px;">${wait>0?('Too many tries. Wait '+wait+' min.'):''}</div>
+  </div>`;
+}
+async function secxUnlock(){
+  const cfg = secxPinCfg(), el = document.getElementById('sx-unlock'), er = document.getElementById('sx-unlock-err');
+  if(!cfg || !el) return;
+  const f = JSON.parse(secxLs('dc:pin-fail')||'{"n":0,"until":0}');
+  if(f.until > Date.now()){ er.textContent = 'Too many tries. Wait '+Math.ceil((f.until-Date.now())/60000)+' min.'; return; }
+  const h = await secxHash(el.value, cfg.s);
+  if(h === cfg.h){ secxLs('dc:pin-fail', null); try{ sessionStorage.setItem('dc:pin-ok', String(Date.now())); }catch(e){} secxLast = Date.now(); renderAdmin(); }
+  else {
+    f.n = (f.n||0)+1; if(f.n>=5){ f.until = Date.now()+5*60000; f.n = 0; }
+    secxLs('dc:pin-fail', JSON.stringify(f)); el.value = '';
+    er.textContent = f.until>Date.now() ? 'Too many tries. Wait 5 min.' : 'Wrong PIN';
+  }
+}
+async function secxSavePin(){
+  const a = (document.getElementById('sx-p1')||{}).value||'', b = (document.getElementById('sx-p2')||{}).value||'';
+  if(!/^\d{4,12}$/.test(a)){ secxMsg('PIN 4 se 12 digit ka hona chahiye'); return; }
+  if(a!==b){ secxMsg('Dono PIN same nahi hain'); return; }
+  const salt = Math.random().toString(36).slice(2)+Date.now().toString(36);
+  secxLs('dc:pin', JSON.stringify({ s:salt, h: await secxHash(a, salt) }));
+  try{ sessionStorage.setItem('dc:pin-ok', String(Date.now())); }catch(e){}
+  secxMsg('PIN set ho gaya'); try{ umAudit('pin set', 'security'); }catch(e){} renderAdmin();
+}
+function secxRemovePin(){ if(!confirm('PIN lock hata dein?')) return; secxLs('dc:pin', null); try{ sessionStorage.removeItem('dc:pin-ok'); }catch(e){} try{ umAudit('pin removed','security'); }catch(e){} renderAdmin(); }
+function secxSetIdle(v){ secxLs('dc:pin-idle', String(+v||5)); showToast('Auto-lock: '+(+v||5)+' min'); }
+function secxMsg(m){ SECX.pinMsg = m; const e = document.getElementById('sx-msg'); if(e) e.textContent = m; }
+async function secxLoadLog(){
+  if(SECX.logBusy || !(FB.on && FB.db)) return; SECX.logBusy = true;
+  try{ const q = await FB.db.collection('audit').orderBy('at','desc').limit(30).get(); SECX.log = q.docs.map(d=>d.data()); SECX.logErr=''; }
+  catch(e){ SECX.logErr = (e&&e.message)||'error'; SECX.log = []; }
+  SECX.logBusy = false; if(adminSection==='security' && !secxLocked()) renderAdmin();
+}
+function secxAdmins(){
+  const a = (typeof secAdminDoc==='function' && secAdminDoc()) || {}, co = a.co||{}, devs = Array.isArray(a.devices)?a.devices:[];
+  const ids = []; if(a.uid) ids.push(a.uid); devs.forEach(d=>{ if(ids.indexOf(d)<0) ids.push(d); });
+  return ids.map(id=>{ const m = co[id]||{}; return { uid:id, me:id===(FB.net&&FB.net.uid), main:id===a.uid, label: m.email||m.nick||'', gm:!!m.gm, at:m.at||0 }; });
+}
+function secxCard(t, body){ return `<div class="card" style="margin-bottom:14px;"><h3 style="margin:0 0 10px;">${t}</h3>${body}</div>`; }
+function adminSecurity(){
+  const cfg = secxPinCfg(), idle = secxIdleMin();
+  const pin = cfg
+    ? `<div class="sub" style="margin-bottom:8px;">✅ PIN lock ON. Panel ${idle} min idle ke baad apne aap lock hoga.</div>
+       <label class="sub">Auto-lock</label>
+       <select onchange="secxSetIdle(this.value)" style="padding:9px;border-radius:10px;margin:4px 0 10px;">${[1,2,5,10,30].map(m=>`<option value="${m}" ${m===idle?'selected':''}>${m} min</option>`).join('')}</select><br>
+       <button class="btn" onclick="secxLockNow()">Lock now</button>
+       <button class="btn" onclick="secxRemovePin()" style="background:#b42318;margin-left:6px;">PIN hatao</button>`
+    : `<div class="sub" style="margin-bottom:8px;">Koi aapka phone utha le to bhi admin panel na khule. 4-12 digit PIN rakhiye.</div>
+       <input id="sx-p1" type="password" inputmode="numeric" maxlength="12" placeholder="New PIN" style="padding:11px;border-radius:10px;border:1px solid var(--paper-line,#d8cfb8);margin-right:6px;">
+       <input id="sx-p2" type="password" inputmode="numeric" maxlength="12" placeholder="Repeat PIN" style="padding:11px;border-radius:10px;border:1px solid var(--paper-line,#d8cfb8);">
+       <br><button class="btn" onclick="secxSavePin()" style="margin-top:10px;">Set PIN</button>`;
+  const L = secxAdmins();
+  const admins = L.length ? L.map(x=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--paper-line,#e6dfcc);">
+      <div><b>${escapeHtml(x.label||('Phone '+x.uid.slice(0,6)))}</b> ${x.me?'<span class="sub">(this phone)</span>':''} ${x.main?'<span class="sub">· main</span>':''} ${x.gm?'<span class="sub">· Gmail</span>':''}</div>
+      ${(x.me||x.main)?'':`<button class="btn" onclick="secxRemoveAdmin('${escapeHtml(x.uid)}')" style="background:#b42318;">Remove</button>`}</div>`).join('')
+    : '<div class="sub">Koi data nahi (Firebase connect karein)</div>';
+  if(SECX.log===null) secxLoadLog();
+  const logs = SECX.log===null ? '<div class="sub">Loading...</div>' : (SECX.log.length ? SECX.log.map(l=>`<div style="padding:7px 0;border-top:1px solid var(--paper-line,#e6dfcc);font-size:13px;"><b>${escapeHtml(String(l.what||''))}</b> <span class="sub">${escapeHtml(String(l.ref||''))} · ${new Date(l.at||0).toLocaleString()}</span></div>`).join('') : `<div class="sub">${SECX.logErr?escapeHtml(SECX.logErr):'Abhi koi activity nahi'}</div>`);
+  const fl = JSON.parse(secxLs('dc:rc-fail')||'{"n":0,"until":0}');
+  const checks = [
+    ['PIN lock', !!cfg], ['Auto-lock', !!cfg], ['Wrong-password lockout (5 tries / 15 min)', true],
+    ['Email + password set', !!((typeof secAdminDoc==='function'&&secAdminDoc()||{}).credUid)], ['Activity log', true]
+  ].map(c=>`<div style="padding:4px 0;">${c[1]?'✅':'⚠️'} ${c[0]}</div>`).join('');
+  return `<div class="admin-head"><h1 style="margin:0 0 4px;">Security</h1><div class="sub" style="margin-bottom:14px;">Aapke admin panel ki suraksha ek jagah</div></div>
+    ${secxCard('Security check', checks)}
+    ${secxCard('PIN lock', pin+'<div id="sx-msg" class="sub" style="margin-top:8px;">'+escapeHtml(SECX.pinMsg)+'</div>')}
+    ${secxCard('Admins with access', admins+'<div class="sub" style="margin-top:8px;">Naya admin add karne ke liye Firebase tab → Admin Gmail login.</div>')}
+    ${secxCard('Recent activity', logs+'<button class="btn" onclick="SECX.log=null;renderAdmin()" style="margin-top:10px;">Refresh</button>')}
+    <div class="sub">Note: PIN sirf is phone ko sambhalta hai. Asli suraksha Firebase rules aur aapka email+password hai - password kisi ko mat bhejiye.</div>`;
+}
+async function secxRemoveAdmin(uid){ await teamRemove(uid); try{ umAudit('admin removed', uid); }catch(e){} SECX.log=null; setTimeout(()=>{ try{ renderAdmin(); }catch(e){} }, 600); }
+(function(){
+  const i = ADMIN_NAV.findIndex(n=>n.id==='firebase');
+  ADMIN_NAV.splice(i<0?ADMIN_NAV.length:i, 0, { id:'security', label:'Security', ic:'settings' });
+  const r0 = renderAdmin;
+  renderAdmin = function(){
+    const r = r0.apply(this, arguments);
+    try{
+      const m = document.getElementById('admin-main');
+      if(m && secxLocked()) m.innerHTML = `<div class="screen-anim">${secxLockHtml()}</div>`;
+      else if(m && adminSection==='security') m.innerHTML = `<div class="screen-anim">${adminSecurity()}</div>`;
+    }catch(e){}
+    return r;
+  };
+  /* lockout for wrong email/password on Team sign-in */
+  const rc0 = secRecover;
+  secRecover = async function(){
+    const f = JSON.parse(secxLs('dc:rc-fail')||'{"n":0,"until":0}');
+    if(f.until > Date.now()){ const x = document.getElementById('rc-err'); if(x) x.textContent = 'Bahut galat koshish. '+Math.ceil((f.until-Date.now())/60000)+' min baad try karein.'; return; }
+    const r = await rc0.apply(this, arguments);
+    try{
+      const x = document.getElementById('rc-err'), t = x ? x.textContent : '';
+      if(t && t!=='Checking...'){ f.n = (f.n||0)+1; if(f.n>=5){ f.until = Date.now()+15*60000; f.n = 0; } secxLs('dc:rc-fail', JSON.stringify(f)); }
+      else if(t==='Checking...'){ secxLs('dc:rc-fail', null); }
+    }catch(e){}
+    return r;
+  };
+  /* log admin changes */
+  if(typeof gmRegister==='function'){ const g0 = gmRegister; gmRegister = async function(uid,email){ const r = await g0.apply(this, arguments); try{ umAudit('admin gmail added', email||uid); }catch(e){} return r; }; }
+  /* one log line per admin session */
+  setTimeout(function(){ try{ if(FB.on && FB.net && staffAllowed('admin') && !sessionStorage.getItem('dc:sx-logged')){ sessionStorage.setItem('dc:sx-logged','1'); umAudit('admin session', (navigator.userAgent.match(/Android [\d.]+|iPhone|Windows|Mac OS X/)||['device'])[0]); } }catch(e){} }, 6000);
+})();
+
+/* ---- Islamic dates countdown (home) ---- */
+const IDATES = [
+  { m:1,  d:1,  n:'Islamic New Year' }, { m:1, d:10, n:'Day of Ashura' }, { m:3, d:12, n:'Mawlid (12 Rabi ul Awwal)' },
+  { m:7,  d:27, n:'Shab-e-Miraj' }, { m:8, d:15, n:'Shab-e-Barat' }, { m:9, d:1, n:'Ramadan begins' },
+  { m:9,  d:27, n:'Laylat al-Qadr (27th night)' }, { m:10, d:1, n:'Eid ul Fitr' }, { m:12, d:9, n:'Day of Arafah' }, { m:12, d:10, n:'Eid ul Adha' }
+];
+function idHijri(dt){
+  try{
+    const p = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { day:'numeric', month:'numeric', year:'numeric' }).formatToParts(dt), o = {};
+    p.forEach(x=>{ o[x.type] = parseInt(x.value,10); }); return (o.day&&o.month) ? o : null;
+  }catch(e){ return null; }
+}
+function idUpcoming(count){
+  const out = [], base = new Date(); base.setHours(12,0,0,0);
+  for(let i=0; i<400 && out.length<count; i++){
+    const dt = new Date(base.getTime()+i*86400000), h = idHijri(dt); if(!h) return [];
+    IDATES.forEach(e=>{ if(e.m===h.month && e.d===h.day) out.push({ n:e.n, days:i, date:dt }); });
+  }
+  return out;
+}
+function idDaysText(n){
+  const L = (typeof LANG!=='undefined' && LANG) || 'en';
+  if(n===0) return L==='hi'?'आज':L==='ur'?'آج':'Today';
+  if(n===1) return L==='hi'?'कल':L==='ur'?'کل':'Tomorrow';
+  return L==='hi' ? n+' दिन बाकी' : L==='ur' ? n+' دن باقی' : 'in '+n+' days';
+}
+function idCardHtml(){
+  const L = idUpcoming(3); if(!L.length) return '';
+  return `<div style="margin:14px 18px 0;padding:14px 16px;border-radius:16px;background:var(--card,#fff);border:1px solid var(--paper-line,#e6dfcc);">
+    <div style="font-size:11px;font-weight:800;letter-spacing:.06em;color:var(--gold);text-transform:uppercase;margin-bottom:8px;">Upcoming Islamic dates</div>
+    ${L.map(e=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-top:1px solid var(--paper-line,#eee6d2);">
+      <div><div style="font-weight:700;font-size:14px;">${e.n}</div><div style="font-size:11px;color:var(--muted);">${e.date.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})}</div></div>
+      <div style="font-weight:800;color:var(--gold);font-size:13px;">${idDaysText(e.days)}</div></div>`).join('')}
+    <div style="font-size:10.5px;color:var(--muted);margin-top:6px;">±1 din (chand dikhne par)</div></div>`;
+}
+const idHome0 = screenHome;
+screenHome = function(){
+  const h = idHome0.apply(this, arguments);
+  try{ if(typeof h==='string' && h.indexOf('<div class="qgrid">')>=0){ return h.replace('<div class="qgrid">', idCardHtml()+'<div class="qgrid">'); } }catch(e){}
+  return h;
+};
+[['Upcoming Islamic dates','इस्लामी तारीख़ें','آنے والی اسلامی تاریخیں'],['Islamic New Year','इस्लामी नया साल','اسلامی نیا سال'],['Day of Ashura','यौम-ए-आशूरा','یومِ عاشورہ'],['Mawlid (12 Rabi ul Awwal)','मीलाद (12 रबीउल अव्वल)','میلاد (۱۲ ربیع الاول)'],['Shab-e-Miraj','शब-ए-मेराज','شبِ معراج'],['Shab-e-Barat','शब-ए-बरात','شبِ برات'],['Ramadan begins','रमज़ान शुरू','رمضان کا آغاز'],['Laylat al-Qadr (27th night)','शब-ए-क़द्र (27वीं रात)','شبِ قدر (ستائیسویں رات)'],['Eid ul Fitr','ईद-उल-फ़ित्र','عید الفطر'],['Day of Arafah','यौम-ए-अरफ़ा','یومِ عرفہ'],['Eid ul Adha','ईद-उल-अज़हा','عید الاضحیٰ'],['±1 din (chand dikhne par)','±1 दिन (चाँद दिखने पर)','±۱ دن (چاند نظر آنے پر)']].forEach(a=>{ I18N[a[0]] = { hi:a[1], ur:a[2] }; });
+
+
+/* ===== DAILY PRAYER TRACKER (home) + ADMIN BACKUP + PANIC BUTTON ===== */
+const PT_NAMES = ['Fajr','Dhuhr','Asr','Maghrib','Isha'];
+function ptKey(d){ d = d||new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function ptLoad(){ try{ return JSON.parse(localStorage.getItem('dc:pt')||'{}')||{}; }catch(e){ return {}; } }
+function ptSave(o){ try{
+  const ks = Object.keys(o).sort(); while(ks.length>120) delete o[ks.shift()];
+  localStorage.setItem('dc:pt', JSON.stringify(o)); }catch(e){} }
+function ptDay(o,k){ const a = o[k]; return Array.isArray(a)&&a.length===5 ? a : [0,0,0,0,0]; }
+function ptToggle(i){
+  const o = ptLoad(), k = ptKey(), a = ptDay(o,k); a[i] = a[i]?0:1; o[k] = a; ptSave(o);
+  try{ renderApp(); }catch(e){}
+}
+function ptStats(){
+  const o = ptLoad(), today = new Date(); let streak = 0, week = [];
+  for(let i=0;i<7;i++){ const d = new Date(today.getTime()-i*86400000), a = ptDay(o,ptKey(d)); week.unshift({ d, n:a.reduce((x,y)=>x+y,0) }); }
+  for(let i=0;i<120;i++){ const d = new Date(today.getTime()-i*86400000), n = ptDay(o,ptKey(d)).reduce((x,y)=>x+y,0);
+    if(n===5) streak++; else if(i===0) continue; else break; }
+  return { streak, week };
+}
+function ptCardHtml(){
+  const o = ptLoad(), a = ptDay(o,ptKey()), st = ptStats(), done = a.reduce((x,y)=>x+y,0);
+  return `<div style="margin:14px 18px 0;padding:14px 16px;border-radius:16px;background:var(--card,#fff);border:1px solid var(--paper-line,#e6dfcc);">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <div style="font-size:11px;font-weight:800;letter-spacing:.06em;color:var(--gold);text-transform:uppercase;">Prayer tracker</div>
+      <div style="font-size:12px;font-weight:800;color:var(--gold);">🔥 ${st.streak} ${ptDaysWord()} · ${done}/5</div></div>
+    <div style="display:flex;gap:6px;">${PT_NAMES.map((n,i)=>`<button onclick="ptToggle(${i})" style="all:unset;cursor:pointer;flex:1;text-align:center;padding:9px 0;border-radius:12px;font-size:11.5px;font-weight:700;border:1px solid var(--paper-line,#e6dfcc);background:${a[i]?'var(--gold,#b8860b)':'transparent'};color:${a[i]?'#fff':'inherit'};"><div>${a[i]?'✓':'○'}</div><div>${n}</div></button>`).join('')}</div>
+    <div style="display:flex;gap:4px;align-items:flex-end;height:34px;margin-top:12px;">${st.week.map(w=>`<div style="flex:1;text-align:center;"><div style="height:${4+w.n*5}px;background:${w.n===5?'var(--gold,#b8860b)':'var(--paper-line,#d8cfb8)'};border-radius:4px;"></div></div>`).join('')}</div>
+    <div style="font-size:10.5px;color:var(--muted);margin-top:4px;">Last 7 days</div></div>`;
+}
+function ptDaysWord(){ const L = (typeof LANG!=='undefined'&&LANG)||'en'; return L==='hi'?'दिन':L==='ur'?'دن':'days'; }
+const ptHome0 = screenHome;
+screenHome = function(){
+  const h = ptHome0.apply(this, arguments);
+  try{ if(typeof h==='string' && h.indexOf('<div class="qgrid">')>=0 && h.indexOf('Prayer tracker')<0){
+    const c = ptCardHtml(), i = h.indexOf('Upcoming Islamic dates');
+    if(i>=0){ const j = h.lastIndexOf('<div style="margin:14px 18px 0', i); return h.slice(0,j)+c+h.slice(j); }
+    return h.replace('<div class="qgrid">', c+'<div class="qgrid">'); } }catch(e){}
+  return h;
+};
+[['Prayer tracker','नमाज़ ट्रैकर','نماز ٹریکر'],['Last 7 days','पिछले 7 दिन','پچھلے ۷ دن'],['Fajr','फ़ज्र','فجر'],['Dhuhr','ज़ुहर','ظہر'],['Asr','अस्र','عصر'],['Maghrib','मग़रिब','مغرب'],['Isha','इशा','عشاء']].forEach(a=>{ if(!I18N[a[0]]) I18N[a[0]] = { hi:a[1], ur:a[2] }; });
+
+/* ---- admin: backup copy + panic button inside Security tab ---- */
+function secxBackup(){
+  try{
+    const txt = JSON.stringify({ app:'sawad-e-azam', v:1, at:new Date().toISOString(), data:DATA }, null, 1);
+    try{ const b = new Blob([txt], {type:'application/json'}), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'sawad-backup-'+ptKey()+'.json'; document.body.appendChild(a); a.click(); setTimeout(()=>{ a.remove(); URL.revokeObjectURL(a.href); }, 500); }catch(e){}
+    if(navigator.clipboard) navigator.clipboard.writeText(txt).then(()=>showToast('Backup copy ho gaya + file save'), ()=>showToast('Backup file save ho gayi'));
+    else showToast('Backup file save ho gayi');
+    try{ umAudit('backup exported','data'); }catch(e){}
+  }catch(e){ showToast('Backup fail: '+((e&&e.message)||e)); }
+}
+async function secxPanic(){
+  if(!confirm('Is phone par admin access band karke sign out karein?')) return;
+  try{ umAudit('panic sign-out', 'this device'); }catch(e){}
+  try{ sessionStorage.removeItem('dc:pin-ok'); sessionStorage.setItem('dc:admin-hid','1'); }catch(e){}
+  try{ ['dc:adm-email','dc:adm-keep'].forEach(k=>localStorage.removeItem(k)); }catch(e){}
+  try{ if(FB.auth) await FB.auth.signOut(); }catch(e){}
+  setTimeout(()=>location.reload(), 500);
+}
+const secxSec0 = adminSecurity;
+adminSecurity = function(){
+  let h = secxSec0.apply(this, arguments);
+  const extra = secxCard('Backup & emergency',
+    `<div class="sub" style="margin-bottom:8px;">App ka poora content ek file mein save karein (categories, articles, masjid, duas...).</div>
+     <button class="btn" onclick="secxBackup()">Backup download</button>
+     <div class="sub" style="margin:14px 0 8px;">Phone kho gaya ya kisi aur ke haath laga? Yahan se is phone ka admin access band karein.</div>
+     <button class="btn" onclick="secxPanic()" style="background:#b42318;">Panic: sign out this phone</button>`);
+  return h.replace('<div class="sub">Note: PIN', extra+'<div class="sub">Note: PIN');
+};
+[['Backup & emergency','बैकअप और इमरजेंसी','بیک اپ اور ایمرجنسی']].forEach(a=>{ I18N[a[0]] = { hi:a[1], ur:a[2] }; });
+
+
+/* ===== QUICK ADMIN: this phone's ID is the key (no email / password needed) ===== */
+async function secQuickClaim(){
+  if(SEC.busy) return;
+  if(secAdminDoc()){ secSet('Is app ka admin pehle se bana hua hai'); return; }
+  if(!confirm('Is phone ko admin bana dein? Phone ID se pehchaan hogi. Ye sirf EK baar ho sakta hai.')) return;
+  SEC.busy = true; secSet('Ban raha hai...');
+  try{
+    await FB.db.collection('config').doc('admin').set({ uid:FB.net.uid, devices:[FB.net.uid], pub:FB.net.me.pub, ts:firebase.firestore.FieldValue.serverTimestamp() });
+    if(!p2pLs('dc:p2p-name')) p2pLs('dc:p2p-name','Admin');
+    SEC.busy = false; showToast('Ye phone ab admin hai'); secReloadSoon();
+  }catch(e){ SEC.busy = false; secSet(/permission/i.test((e&&e.message)||'') ? 'Firebase rules purane hain. Naye firestore.rules publish kijiye.' : secFriendly(e)); }
+}
+(function(){
+  const c0 = fbAdminCardHtml;
+  fbAdminCardHtml = function(){
+    let h = c0.apply(this, arguments);
+    if(h.indexOf('secCreateClaim()')>=0 && h.indexOf('secQuickClaim')<0){
+      h = h.replace(/(<button class="btn-primary" onclick="secCreateClaim\(\)">[^<]*<\/button>)/, `<button class="btn-primary" onclick="secQuickClaim()" style="margin-bottom:10px;width:100%;">\u26A1 Quick: is phone ko admin banao (Phone ID se)</button><div class="fb-note" style="margin:0 0 10px;">Email/password ki zaroorat nahi. Baad mein Security se password jod sakte hain taaki naye phone par bhi login ho sake.</div>$1`);
+    }
+    return h;
+  };
+})();
+
+
+/* ===== ONE-TIME SETUP CODE: admin phone shows a code, the new phone types it and becomes the admin ===== */
+const PCODE_AL = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function pcodeNew(){ const a = new Uint8Array(10); (window.crypto||{getRandomValues:x=>x.forEach((_,i)=>x[i]=Math.random()*256)}).getRandomValues(a); return Array.from(a).map(x=>PCODE_AL[x%PCODE_AL.length]).join(''); }
+function pcodeNorm(c){ return String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,''); }
+async function pcodeHex(c){
+  const t = 'sawad-pair:'+pcodeNorm(c);
+  if(window.crypto && crypto.subtle){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join(''); }
+  throw new Error('Is phone par secure context nahi hai');
+}
+const PC = { code:'', hex:'', until:0, t:null };
+function pcodeShow(){ const e = document.getElementById('pc-show'); if(!e) return; const left = Math.max(0, Math.ceil((PC.until-Date.now())/1000));
+  if(!PC.code || !left){ e.innerHTML = ''; return; }
+  e.innerHTML = `<div style="font-size:30px;font-weight:800;letter-spacing:4px;text-align:center;margin:10px 0 2px;">${PC.code.slice(0,5)}-${PC.code.slice(5)}</div><div class="sub" style="text-align:center;">${Math.floor(left/60)}:${String(left%60).padStart(2,'0')} mein khatam · sirf ek baar chalega</div>`; }
+async function pcodeMake(){
+  try{
+    if(!secIsMasterDevice()){ showToast('Sirf main admin phone se'); return; }
+    await pcodeEnd();
+    const c = pcodeNew(), h = await pcodeHex(c);
+    await FB.db.collection('adminHw').doc(h).set({ at:Date.now(), once:true });
+    PC.code = c; PC.hex = h; PC.until = Date.now()+10*60000;
+    try{ umAudit('setup code created','10 min'); }catch(e){}
+    clearInterval(PC.t); PC.t = setInterval(()=>{ if(Date.now()>PC.until){ pcodeEnd(); } pcodeShow(); }, 1000); pcodeShow();
+  }catch(e){ showToast('Code nahi bana: '+((e&&e.message)||e)); }
+}
+async function pcodeEnd(){
+  clearInterval(PC.t); const h = PC.hex; PC.code = ''; PC.hex = ''; PC.until = 0;
+  if(h){ try{ await FB.db.collection('adminHw').doc(h).delete(); }catch(e){} }
+  pcodeShow();
+}
+async function pcodeUse(){
+  const el = document.getElementById('pc-code'), er = document.getElementById('pc-err'), say = m=>{ if(er) er.textContent = m; };
+  const f = JSON.parse(localStorage.getItem('dc:pc-fail')||'{"n":0,"until":0}');
+  if(f.until>Date.now()){ say('Bahut galat koshish. Baad mein try karein.'); return; }
+  const c = pcodeNorm(el&&el.value); if(c.length!==10){ say('Code 10 akshar ka hota hai'); return; }
+  if(!(FB.on && FB.db && FB.net && FB.net.uid)){ say('Internet / Firebase connect nahi hai'); return; }
+  say('Checking...');
+  const db = FB.db, uid = FB.net.uid;
+  try{
+    const h = await pcodeHex(c), co0 = teamCoDevs((secAdminDoc()||{}).co);
+    await db.collection('adminClaim').doc(uid).set({ hw:h });
+    await db.collection('config').doc('admin').update({ uid, devices:[uid], ts:firebase.firestore.FieldValue.serverTimestamp() });
+    try{ await db.collection('adminHw').doc(h).delete(); }catch(e){}
+    try{ await db.collection('adminClaim').doc(uid).delete(); }catch(e){}
+    if(co0.length){ try{ await db.collection('config').doc('admin').update({ devices:firebase.firestore.FieldValue.arrayUnion.apply(null,[uid].concat(co0)) }); }catch(e){} }
+    try{ localStorage.removeItem('dc:pc-fail'); localStorage.setItem('dc:adm-keep', String(Date.now())); }catch(e){}
+    try{ umAudit('admin via setup code', 'new phone'); }catch(e){}
+    say(''); showToast('Signed in'); setTimeout(()=>location.reload(), 900);
+  }catch(e){
+    try{ await db.collection('adminClaim').doc(uid).delete(); }catch(_){}
+    f.n = (f.n||0)+1; if(f.n>=5){ f.until = Date.now()+15*60000; f.n = 0; } try{ localStorage.setItem('dc:pc-fail', JSON.stringify(f)); }catch(_){}
+    say('Code galat hai ya expire ho gaya');
+  }
+}
+(function(){
+  const g0 = staffGateRender;
+  staffGateRender = function(){
+    const r = g0.apply(this, arguments);
+    try{
+      const g = staffGateEl(), rc = document.getElementById('rc-em');
+      if(g && rc && g.classList.contains('show') && !document.getElementById('pc-code')){
+        const d = document.createElement('div'); d.style.cssText = 'margin-top:12px;padding-top:10px;border-top:1px solid var(--paper-line,#d8cfb8);text-align:left;';
+        d.innerHTML = `<details><summary style="cursor:pointer;font-weight:700;font-size:13px;">Setup code</summary><div style="height:8px;"></div>
+          <input id="pc-code" placeholder="XXXXX-XXXXX" autocapitalize="characters" autocomplete="off" style="width:100%;padding:11px;border:1px solid var(--paper-line,#d8cfb8);border-radius:10px;box-sizing:border-box;letter-spacing:3px;text-align:center;" onkeydown="if(event.key==='Enter') pcodeUse()">
+          <div id="pc-err" style="color:var(--ruby,#a33);font-size:12px;min-height:16px;margin:4px 0;"></div><button class="btn-primary" style="width:100%;" onclick="pcodeUse()">Continue</button></details>`;
+        rc.closest('details').parentNode.appendChild(d);
+      }
+    }catch(e){}
+    return r;
+  };
+  /* Security tab card on the main admin phone */
+  const s0 = adminSecurity;
+  adminSecurity = function(){
+    let h = s0.apply(this, arguments);
+    const card = secxCard('Naya phone jodo (code se)', secIsMasterDevice()
+      ? `<div class="sub" style="margin-bottom:8px;">Naye phone par app kholiye → sign-in screen → "Setup code" mein ye code daaliye. Wo phone admin ban jaayega aur ye phone admin nahi rahega.</div>
+         <button class="btn" onclick="pcodeMake()">Code banao (10 min)</button> <button class="btn" onclick="pcodeEnd()" style="margin-left:6px;">Code band</button><div id="pc-show"></div>`
+      : '<div class="sub">Ye sirf main admin phone se hota hai.</div>');
+    return h.replace('<div class="sub">Note: PIN', card+'<div class="sub">Note: PIN');
+  };
+  [['Setup code','सेटअप कोड','سیٹ اپ کوڈ'],['Naya phone jodo (code se)','नया फ़ोन जोड़ें (कोड से)','نیا فون جوڑیں (کوڈ سے)']].forEach(a=>{ I18N[a[0]] = { hi:a[1], ur:a[2] }; });
+})();
+
+</script>
+<script id="classes-plus">
+/* =====================================================================
+   ONLINE CLASSES  -  courses, video lessons, live classes, free + paid
+   - Admin: Admin > Online Classes (courses, lessons, live, payments, settings)
+   - Hide / unhide: Admin > Features > "Online Classes" (or the button inside the panel)
+   - Paid courses: student pays by UPI, sends the 12-digit UTR, admin approves -> access opens
+   - Private content (video links of paid courses) lives in Firestore `courseContent`,
+     readable only by approved students / admin (see firestore.rules)
+   ===================================================================== */
+const CLS = { tab:'courses', view:'list', cid:null, lid:null, enr:{}, content:{}, busy:{}, adm:'courses', draft:null, req:[], reqLoaded:false, pay:false, unsub:null };
+const clsE = s => escapeHtml(String(s==null?'':s));
+const clsMoney = n => '\u20B9' + Number(n||0).toLocaleString('en-IN');
+function clsId(p){ const a = new Uint32Array(2); crypto.getRandomValues(a); return p + (a[0].toString(36)+a[1].toString(36)).toUpperCase().slice(0,7); }
+function clsCfg(){ return Object.assign({ upi:'', wa:'', cloud:'', preset:'' }, (DATA && DATA.settings && DATA.settings.cls) || {}); }
+function clsCourse(id){ return (DATA.courses||[]).find(c=>c.id===id); }
+function clsPrice(c){ return Math.max(0, Number(c && c.price)||0); }
+function clsUid(){ try{ if(!FB.on) return 'local'; return (FB.net && FB.net.uid) || (FB.user && FB.user.uid) || ''; }catch(e){ return ''; } }
+function clsIsAdmin(){ try{ return !!staffAllowed('admin'); }catch(e){ return false; } }
+function clsAccess(c){ if(clsPrice(c)<=0) return 'free'; if(clsIsAdmin()) return 'admin'; const e = CLS.enr[c.id]; return e ? e.status : 'none'; }
+function clsCan(c){ const a = clsAccess(c); return a==='free' || a==='admin' || a==='approved'; }
+function clsDt(ms){ if(!ms) return ''; const d = new Date(ms), p = n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes()); }
+function clsWhen(ms){ try{ return new Date(ms).toLocaleString('en-IN', { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }); }catch(e){ return ''; } }
+function clsLiveState(s){
+  if(s.status==='live') return 'live'; if(s.status==='ended') return 'ended';
+  const now = Date.now(), end = s.at + (Number(s.dur)||60)*60000;
+  if(now >= s.at - 10*60000 && now <= end) return 'live';
+  return now < s.at ? 'upcoming' : 'ended';
+}
+
+/* ---------- styles ---------- */
+(function(){ const st = document.createElement('style'); st.textContent = `
+.cls-chip{flex:none;padding:8px 14px;border-radius:999px;border:1.5px solid var(--paper-line);background:var(--parchment);color:var(--ink);font-weight:800;font-size:12.5px;cursor:pointer;font-family:inherit;}
+.cls-chip.on{background:var(--emerald);border-color:var(--emerald);color:#fff;}
+.cls-card{background:var(--paper);border:1px solid var(--paper-line);border-radius:16px;padding:12px;margin-bottom:10px;}
+.cls-row{display:flex;gap:12px;align-items:stretch;cursor:pointer;}
+.cls-thumb{width:76px;min-height:76px;border-radius:12px;flex:none;background:linear-gradient(150deg,var(--emerald),var(--forest-deep));display:flex;align-items:center;justify-content:center;color:var(--gold-light);background-size:cover;background-position:center;}
+.cls-b{display:inline-block;font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:999px;color:#fff;margin-right:5px;}
+.cls-free{background:var(--emerald);} .cls-paid{background:#B8862E;} .cls-lv{background:#C62828;} .cls-up{background:#4a6fa5;} .cls-end{background:#8a8a8a;}
+.cls-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;margin-right:5px;animation:clsPulse 1.2s infinite;}
+@keyframes clsPulse{0%,100%{opacity:1}50%{opacity:.25}}
+#cls-player{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden;position:relative;}
+#cls-player.pdf{aspect-ratio:3/4;background:var(--paper);}
+#cls-player iframe,#cls-player video{width:100%;height:100%;border:0;display:block;background:#000;}
+#cls-player audio{width:100%;margin-top:40%;}
+.cls-empty{padding:28px 16px;text-align:center;color:var(--muted);font-size:13px;line-height:1.7;}
+.cls-bar{height:6px;border-radius:99px;background:var(--paper-line);overflow:hidden;margin-top:8px;}
+.cls-bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--emerald),var(--gold));border-radius:99px;}
+.cls-btn{display:block;width:100%;text-align:center;box-sizing:border-box;padding:13px 16px;border-radius:14px;border:0;background:linear-gradient(150deg,var(--emerald),var(--forest-deep));color:var(--gold-light);font-weight:800;font-size:14px;cursor:pointer;font-family:inherit;text-decoration:none;}
+.cls-btn.alt{background:var(--parchment);color:var(--ink);border:1.5px solid var(--paper-line);}
+.cls-btn.red{background:#C62828;color:#fff;}
+.cls-btn.sm{display:inline-block;width:auto;padding:8px 14px;font-size:12px;border-radius:10px;}
+.cls-in{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;border:1px solid var(--paper-line);background:var(--parchment);color:var(--ink);font-size:14px;font-family:inherit;}
+.cls-lb{font-size:11px;font-weight:800;letter-spacing:.8px;color:var(--muted);margin:12px 0 5px;display:block;text-transform:uppercase;}
+.cls-les{display:flex;align-items:center;gap:10px;padding:11px 10px;border-radius:12px;cursor:pointer;border:1px solid var(--paper-line);background:var(--paper);margin-bottom:7px;}
+.cls-les .n{width:30px;height:30px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;background:var(--parchment);color:var(--emerald);}
+.cls-les.done .n{background:var(--emerald);color:#fff;}
+.cls-link{display:block;text-align:center;padding:10px;font-size:12.5px;font-weight:700;color:var(--emerald);}
+.cls-adm-box{border:1px dashed var(--paper-line);border-radius:14px;padding:12px;margin:10px 0;background:var(--parchment);}
+.cls-g2{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+`; document.head.appendChild(st); })();
+
+/* ---------- data: my enrollments + protected content ---------- */
+function clsLoadMine(){
+  if(!FB.on){ CLS.enr = {}; (DATA.enrollments||[]).forEach(e=>{ CLS.enr[e.cid] = e; }); return; }
+  if(CLS.unsub || !FB.db || !clsUid()) return;
+  try{
+    CLS.unsub = FB.db.collection('enrollments').where('uid','==',clsUid()).onSnapshot(s=>{
+      const m = {}; s.docs.forEach(d=>{ const v = d.data(); m[v.cid] = v; });
+      CLS.enr = m; CLS.content = {}; clsSoft();
+    }, ()=>{ CLS.unsub = null; });
+  }catch(e){ CLS.unsub = null; }
+}
+function clsSoft(){
+  try{
+    const v = document.querySelector('#cls-player video'); if(v && !v.paused) return;
+    if(appScreen && appScreen.name==='classes') renderApp();
+    if(typeof _staffView!=='undefined' && _staffView==='admin' && adminSection==='classes') renderAdmin();
+  }catch(e){}
+}
+async function clsEnsure(c){
+  if(!c || CLS.content[c.id] || CLS.busy[c.id]) return;
+  CLS.busy[c.id] = 1; let out = { l:{}, live:{}, full:false };
+  try{
+    if(!FB.on){ const m = (DATA.clsContent||{})[c.id] || {}; out = { l:m.l||{}, live:m.live||{}, full:true }; }
+    else{
+      let got = null;
+      if(clsCan(c)){ try{ const d = await FB.db.collection('courseContent').doc(c.id).get(); if(d.exists) got = d.data(); }catch(e){} }
+      if(got) out = { l:got.l||{}, live:got.live||{}, full:true };
+      else{ try{ const d = await FB.db.collection('coursePreview').doc(c.id).get(); if(d.exists) out = { l:(d.data().l)||{}, live:{}, full:false }; }catch(e){} }
+    }
+  }catch(e){}
+  CLS.content[c.id] = out; CLS.busy[c.id] = 0; clsSoft();
+}
+
+/* ---------- progress (stored on the student's own phone) ---------- */
+function clsProgAll(){ try{ return JSON.parse(localStorage.getItem('dc:cls:prog')||'{}'); }catch(e){ return {}; } }
+function clsProgSave(p){ try{ localStorage.setItem('dc:cls:prog', JSON.stringify(p)); }catch(e){} }
+function clsProg(cid){
+  const c = clsCourse(cid), ls = (c && c.lessons) || [], d = (clsProgAll()[cid]||{}).done || {};
+  const n = ls.filter(l=>d[l.id]).length; return { n, tot:ls.length, pct: ls.length ? Math.round(n*100/ls.length) : 0 };
+}
+function clsMark(lid){
+  const p = clsProgAll(); const o = p[CLS.cid] = p[CLS.cid] || { done:{} };
+  if(o.done[lid]) delete o.done[lid]; else o.done[lid] = 1; o.last = lid; clsProgSave(p); renderApp();
+}
+
+/* ---------- player ---------- */
+function clsYt(u){ const m = String(u).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|live\/|shorts\/|v\/))([\w-]{11})/); return m ? m[1] : ''; }
+function clsPlayer(url, type){
+  url = String(url||'').trim();
+  if(!url) return `<div class="cls-empty">This content is not available yet.</div>`;
+  if(!/^https?:\/\//i.test(url)) return `<div class="cls-empty">Invalid link.</div>`;
+  const yt = clsYt(url);
+  if(yt) return `<div id="cls-player"><iframe src="https://www.youtube-nocookie.com/embed/${yt}?rel=0&modestbranding=1&playsinline=1" allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
+  const dr = url.match(/drive\.google\.com\/file\/d\/([\w-]+)/);
+  if(dr) return `<div id="cls-player"><iframe src="https://drive.google.com/file/d/${dr[1]}/preview" allow="autoplay; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe></div>`;
+  const vm = url.match(/vimeo\.com\/(?:video\/)?(\d+)/);
+  if(vm) return `<div id="cls-player"><iframe src="https://player.vimeo.com/video/${vm[1]}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
+  if(type==='pdf' || /\.pdf(\?|$)/i.test(url)) return `<div id="cls-player" class="pdf"><iframe src="https://docs.google.com/gview?embedded=1&url=${encodeURIComponent(url)}"></iframe></div><a class="cls-link" href="${clsE(url)}" target="_blank" rel="noopener">Open PDF in a new tab</a>`;
+  if(/\.(mp3|m4a|ogg|wav)(\?|$)/i.test(url)) return `<div id="cls-player" style="aspect-ratio:auto;padding:18px;background:var(--paper);"><audio controls preload="metadata" style="margin:0;" src="${clsE(url)}"></audio></div>`;
+  if(type!=='link' && (/\.(mp4|webm|mov|m4v|ogv)(\?|$)/i.test(url) || /res\.cloudinary\.com/.test(url))) return `<div id="cls-player"><video controls playsinline controlsList="nodownload" preload="metadata" src="${clsE(url)}"></video></div>`;
+  return `<div class="cls-card" style="text-align:center;"><div style="font-size:13px;color:var(--muted);margin-bottom:10px;">This lesson opens in your browser.</div><a class="cls-btn" href="${clsE(url)}" target="_blank" rel="noopener">Open lesson</a></div>`;
+}
+
+/* ---------- STUDENT screens ---------- */
+function clsTop(title, back){ return `<div class="topbar"><button class="iconbtn" onclick="${back}">${icon('chevronLeft',22)}</button><h1>${clsE(title)}</h1><div style="width:22px;"></div></div>`; }
+function clsBadges(c){
+  const p = clsPrice(c), live = (c.live||[]).some(s=>clsLiveState(s)==='live');
+  return `<span class="cls-b ${p>0?'cls-paid':'cls-free'}">${p>0?clsMoney(p):'FREE'}</span>${live?`<span class="cls-b cls-lv"><i class="cls-dot"></i>LIVE</span>`:''}`;
+}
+function clsCardHtml(c){
+  const th = c.thumb ? `style="background-image:url('${clsE(c.thumb)}')"` : '';
+  const pr = clsProg(c.id), acc = clsAccess(c);
+  return `<div class="cls-card cls-row card-in" onclick="clsOpenCourse('${c.id}')">
+    <div class="cls-thumb" ${th}>${c.thumb ? '' : icon('book',26)}</div>
+    <div style="flex:1;min-width:0;">
+      <div style="font-weight:800;font-size:14.5px;line-height:1.35;">${clsE(c.title)}</div>
+      <div style="font-size:12px;color:var(--muted);margin:2px 0 6px;">${clsE(c.teacher||'')}${c.cat?' \u00B7 '+clsE(c.cat):''}</div>
+      <div>${clsBadges(c)}<span style="font-size:11.5px;color:var(--muted);">${(c.lessons||[]).length} lessons</span></div>
+      ${(acc==='free'||acc==='approved') && pr.n ? `<div class="cls-bar"><i style="width:${pr.pct}%"></i></div>` : ''}
+      ${acc==='pending' ? `<div style="font-size:11.5px;font-weight:800;color:#B8862E;margin-top:5px;">Payment under review</div>` : ''}
+    </div></div>`;
+}
+function clsHomeScreen(){
+  const tabs = [['courses','Courses'],['live','Live'],['my','My learning']];
+  const chips = `<div style="display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px;">${tabs.map(t=>`<button class="cls-chip ${CLS.tab===t[0]?'on':''}" onclick="CLS.tab='${t[0]}';renderApp()">${t[1]}</button>`).join('')}</div>`;
+  const all = (DATA.courses||[]).filter(c=>c.pub!==false || clsIsAdmin());
+  let body = '';
+  if(CLS.tab==='courses'){
+    body = all.length ? all.map(clsCardHtml).join('') : `<div class="cls-empty">No courses yet.<br>New classes will appear here soon.</div>`;
+  }else if(CLS.tab==='live'){
+    const ev = []; all.forEach(c=>(c.live||[]).forEach(s=>ev.push({ c, s, st:clsLiveState(s) })));
+    const rank = { live:0, upcoming:1, ended:2 };
+    ev.sort((a,b)=> rank[a.st]-rank[b.st] || (a.st==='ended' ? b.s.at-a.s.at : a.s.at-b.s.at));
+    body = ev.length ? ev.slice(0,30).map(x=>clsLiveCard(x.c, x.s, x.st)).join('') : `<div class="cls-empty">No live classes scheduled.</div>`;
+  }else{
+    const mine = all.filter(c=>{ const a = clsAccess(c); return a==='approved' || a==='pending' || a==='rejected' || (a==='free' && (clsProg(c.id).n>0 || (clsProgAll()[c.id]||{}).last)); });
+    body = mine.length ? mine.map(clsCardHtml).join('') : `<div class="cls-empty">You have not started any course yet.<br>Open a course and tap Enroll / Start.</div>`;
+  }
+  return `${clsTop('Online Classes','goHome()')}<div class="scroll"><div style="padding:6px 16px 28px;">${chips}${body}</div></div>`;
+}
+function clsLiveCard(c, s, st){
+  const badge = st==='live' ? `<span class="cls-b cls-lv"><i class="cls-dot"></i>LIVE NOW</span>` : st==='upcoming' ? `<span class="cls-b cls-up">UPCOMING</span>` : `<span class="cls-b cls-end">ENDED</span>`;
+  return `<div class="cls-card card-in"><div>${badge}<span class="cls-b ${clsPrice(c)>0?'cls-paid':'cls-free'}">${clsPrice(c)>0?'PAID':'FREE'}</span></div>
+    <div style="font-weight:800;font-size:14.5px;margin-top:8px;">${clsE(s.t)}</div>
+    <div style="font-size:12px;color:var(--muted);margin:3px 0 10px;">${clsE(c.title)} \u00B7 ${clsWhen(s.at)} \u00B7 ${Number(s.dur)||60} min</div>
+    ${st==='ended' ? `<button class="cls-btn alt sm" onclick="clsOpenCourse('${c.id}')">Open course</button>`
+      : `<button class="cls-btn sm" onclick="clsOpenLive('${c.id}','${s.id}')">${st==='live'?'Join now':'Details'}</button>`}</div>`;
+}
+function clsOpenCourse(id){ CLS.view = 'course'; CLS.cid = id; CLS.pay = false; renderApp(); }
+function clsBack(){ if(CLS.view==='lesson'||CLS.view==='live') CLS.view = 'course'; else CLS.view = 'list'; renderApp(); }
+function clsOpenLesson(lid){
+  const c = clsCourse(CLS.cid); if(!c) return; const l = (c.lessons||[]).find(x=>x.id===lid); if(!l) return;
+  if(!clsCan(c) && !l.free){ showToast(clsPrice(c)>0 ? 'Enroll in this course to unlock this lesson' : 'Locked'); return; }
+  CLS.view = 'lesson'; CLS.lid = lid; renderApp(); window.scrollTo(0,0);
+}
+function clsOpenLive(cid, lid){ CLS.cid = cid; CLS.lid = lid; CLS.view = 'live'; renderApp(); }
+
+function clsCourseScreen(){
+  const c = clsCourse(CLS.cid); if(!c){ CLS.view = 'list'; return clsHomeScreen(); }
+  clsEnsure(c);
+  const acc = clsAccess(c), can = clsCan(c), p = clsPrice(c), cfg = clsCfg(), e = CLS.enr[c.id], pr = clsProg(c.id), done = (clsProgAll()[c.id]||{}).done || {};
+  const th = c.thumb ? `background-image:url('${clsE(c.thumb)}');` : '';
+  let cta = '';
+  if(acc==='free') cta = `<div class="cls-card" style="border-color:var(--emerald);"><b style="color:var(--emerald);">Free course</b><div style="font-size:12.5px;color:var(--muted);margin-top:3px;">Open any lesson below to start learning.</div></div>`;
+  else if(acc==='admin') cta = `<div class="cls-card"><b style="color:var(--emerald);">Admin preview</b> <span style="font-size:12.5px;color:var(--muted);">- all lessons are open for you.</span></div>`;
+  else if(acc==='approved') cta = `<div class="cls-card" style="border-color:var(--emerald);"><b style="color:var(--emerald);">You are enrolled</b><div class="cls-bar"><i style="width:${pr.pct}%"></i></div><div style="font-size:11.5px;color:var(--muted);margin-top:5px;">${pr.n}/${pr.tot} lessons completed</div></div>`;
+  else if(acc==='pending') cta = `<div class="cls-card" style="border-color:#B8862E;"><b style="color:#B8862E;">Payment under review</b><div style="font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.6;">UTR <b>${clsE(e&&e.utr)}</b> was sent. Access opens as soon as the admin confirms your payment.</div></div>`;
+  else{
+    if(acc==='rejected') cta += `<div class="cls-card" style="border-color:#C62828;"><b style="color:#C62828;">Payment could not be verified</b><div style="font-size:12.5px;color:var(--muted);margin-top:4px;">Please check the UTR and submit again, or contact the admin.</div></div>`;
+    cta += CLS.pay ? clsPayCard(c) : `<button class="cls-btn" onclick="CLS.pay=true;renderApp()">Enroll \u00B7 ${clsMoney(p)}</button>`;
+  }
+  const les = (c.lessons||[]).map((l,i)=>{
+    const open = can || l.free, tp = l.type==='pdf' ? 'PDF' : l.type==='link' ? 'Link' : 'Video';
+    return `<div class="cls-les ${done[l.id]?'done':''}" onclick="clsOpenLesson('${l.id}')">
+      <div class="n">${done[l.id] ? icon('check',14,'#fff') : i+1}</div>
+      <div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:13.5px;line-height:1.35;">${clsE(l.t)}</div>
+      <div style="font-size:11.5px;color:var(--muted);">${tp}${l.dur?' \u00B7 '+clsE(l.dur)+' min':''}${l.free && !can ? ' \u00B7 <b style="color:var(--emerald)">Free preview</b>' : ''}</div></div>
+      <div style="color:${open?'var(--emerald)':'var(--muted)'};font-size:15px;">${open ? icon('play',16,'currentColor') : '\uD83D\uDD12'}</div></div>`;
+  }).join('') || `<div class="cls-empty">Lessons will be added soon.</div>`;
+  const lv = (c.live||[]).slice().sort((a,b)=>a.at-b.at).map(s=>clsLiveCard(c, s, clsLiveState(s))).join('');
+  const wa = cfg.wa ? `<a class="cls-link" target="_blank" rel="noopener" href="https://wa.me/${clsE(String(cfg.wa).replace(/\D/g,''))}?text=${encodeURIComponent('Assalamu alaikum, question about course: '+c.title)}">Ask on WhatsApp</a>` : '';
+  return `${clsTop(c.title,'clsBack()')}<div class="scroll"><div style="padding:0 16px 30px;">
+    <div style="height:150px;border-radius:18px;${th}background-size:cover;background-position:center;background-color:var(--emerald);background-image:${c.thumb?`url('${clsE(c.thumb)}')`:'linear-gradient(150deg,var(--emerald),var(--forest-deep))'};display:flex;align-items:center;justify-content:center;color:var(--gold-light);margin-bottom:12px;">${c.thumb?'':icon('book',44)}</div>
+    <div style="font-size:19px;font-weight:800;line-height:1.3;">${clsE(c.title)}</div>
+    <div style="font-size:12.5px;color:var(--muted);margin:4px 0 8px;">${clsE(c.teacher||'')}${c.cat?' \u00B7 '+clsE(c.cat):''}</div>
+    <div style="margin-bottom:10px;">${clsBadges(c)}</div>
+    ${c.desc ? `<div style="font-size:13.5px;line-height:1.75;margin-bottom:14px;white-space:pre-wrap;">${clsE(c.desc)}</div>` : ''}
+    ${cta}${wa}
+    ${lv ? `<div class="cls-lb">Live classes</div>${lv}` : ''}
+    <div class="cls-lb">Lessons (${(c.lessons||[]).length})</div>${les}
+  </div></div>`;
+}
+function clsPayCard(c){
+  const cfg = clsCfg(), p = clsPrice(c);
+  const link = cfg.upi ? `upi://pay?pa=${encodeURIComponent(cfg.upi)}&pn=${encodeURIComponent('Online Classes')}&am=${p.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Course '+c.id)}` : '';
+  return `<div class="cls-card" style="border-color:var(--gold);">
+    <div style="font-weight:800;font-size:14px;">Pay ${clsMoney(p)} by UPI</div>
+    ${cfg.upi ? `<div style="font-size:12.5px;color:var(--muted);margin:6px 0 10px;line-height:1.7;">UPI ID: <b style="user-select:all;color:var(--ink);">${clsE(cfg.upi)}</b></div><a class="cls-btn" href="${link}">Pay with UPI app</a>`
+      : `<div style="font-size:12.5px;color:var(--muted);margin:6px 0;">The admin has not added a UPI ID yet. Please contact the admin on WhatsApp.</div>`}
+    <div class="cls-lb">Your name</div><input class="cls-in" id="cls-nm" maxlength="40" placeholder="Full name">
+    <div class="cls-lb">Phone / WhatsApp</div><input class="cls-in" id="cls-ph" inputmode="tel" maxlength="15" placeholder="10-digit mobile number">
+    <div class="cls-lb">UTR / reference number (12 digits)</div><input class="cls-in" id="cls-utr" inputmode="numeric" maxlength="14" placeholder="e.g. 412345678901">
+    <div style="font-size:11.5px;color:var(--muted);margin:8px 0 12px;line-height:1.6;">After paying, copy the 12-digit UTR from your UPI app and send it here. The admin checks it and opens the course.</div>
+    <button class="cls-btn" onclick="clsSubmitPay()">Submit payment</button>
+    <button class="cls-btn alt" style="margin-top:8px;" onclick="CLS.pay=false;renderApp()">Cancel</button></div>`;
+}
+async function clsSubmitPay(){
+  const c = clsCourse(CLS.cid); if(!c) return; const g = id=>((document.getElementById(id)||{}).value||'').trim();
+  const name = g('cls-nm'), phone = g('cls-ph').replace(/\D/g,'').slice(-10), utr = g('cls-utr').replace(/\s/g,'');
+  if(name.length<2){ showToast('Enter your name'); return; }
+  if(phone.length<10){ showToast('Enter a valid 10-digit phone number'); return; }
+  if(!/^\d{12}$/.test(utr)){ showToast('UTR is 12 digits (see your UPI app)'); return; }
+  const uid = clsUid(); if(!uid){ showToast('Please wait a moment and try again'); return; }
+  const id = uid+'_'+c.id, e = { uid, cid:c.id, name:name.slice(0,40), phone, utr, amount:clsPrice(c), status:'pending', at:Date.now(), title:String(c.title||'').slice(0,80) };
+  if(FB.on){
+    try{ const b = FB.db.batch(); b.set(FB.db.collection('utrs').doc(utr), { orderId:id, by:uid, at:Date.now() }); b.set(FB.db.collection('enrollments').doc(id), e); await b.commit(); }
+    catch(err){ showToast('This UTR is already used, or network problem. Check and try again.'); return; }
+  }else{
+    DATA.enrollments = (DATA.enrollments||[]).filter(x=>!(x.cid===c.id && x.uid===uid)); DATA.enrollments.push(Object.assign({ id }, e)); persistData();
+  }
+  CLS.enr[c.id] = e; CLS.pay = false; showToast('Payment sent for review'); renderApp();
+}
+function clsLessonScreen(){
+  const c = clsCourse(CLS.cid); if(!c){ CLS.view = 'list'; return clsHomeScreen(); }
+  clsEnsure(c);
+  const ls = c.lessons||[], i = ls.findIndex(x=>x.id===CLS.lid), l = ls[i]; if(!l){ CLS.view = 'course'; return clsCourseScreen(); }
+  const can = clsCan(c), ct = CLS.content[c.id], url = ct ? (ct.l||{})[l.id] : null, done = ((clsProgAll()[c.id]||{}).done||{})[l.id];
+  let player;
+  if(!can && !l.free) player = `<div class="cls-empty">\uD83D\uDD12 Enroll to unlock this lesson.</div>`;
+  else if(!ct) player = `<div class="cls-empty">Loading lesson\u2026</div>`;
+  else player = clsPlayer(url, l.type);
+  const p = clsProgAll(); (p[c.id] = p[c.id] || { done:{} }).last = l.id; clsProgSave(p);
+  const nav = (j, lab)=>{ const t = ls[j]; if(!t) return '<div style="flex:1"></div>'; const ok = can || t.free; return `<button class="cls-btn alt sm" style="flex:1;${ok?'':'opacity:.5;'}" onclick="clsOpenLesson('${t.id}')">${lab}</button>`; };
+  return `${clsTop(c.title,'clsBack()')}<div class="scroll"><div style="padding:0 16px 30px;">
+    ${player}
+    <div style="font-size:17px;font-weight:800;margin:14px 0 4px;line-height:1.35;">${clsE(l.t)}</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Lesson ${i+1} of ${ls.length}${l.dur?' \u00B7 '+clsE(l.dur)+' min':''}</div>
+    ${(can) ? `<button class="cls-btn ${done?'alt':''}" onclick="clsMark('${l.id}')">${done?'\u2713 Completed (tap to undo)':'Mark as completed'}</button>` : ''}
+    <div style="display:flex;gap:8px;margin-top:10px;">${nav(i-1,'\u2039 Previous')}${nav(i+1,'Next \u203A')}</div>
+  </div></div>`;
+}
+function clsLiveRoom(){
+  const c = clsCourse(CLS.cid), s = c && (c.live||[]).find(x=>x.id===CLS.lid); if(!s){ CLS.view = 'list'; return clsHomeScreen(); }
+  clsEnsure(c);
+  const can = clsCan(c), st = clsLiveState(s), ct = CLS.content[c.id], url = ct ? (ct.live||{})[s.id] : null;
+  let main;
+  if(!can) main = `<div class="cls-card"><b>This live class is for enrolled students.</b><div style="font-size:12.5px;color:var(--muted);margin:6px 0 12px;">Enroll in the course to join.</div><button class="cls-btn" onclick="clsOpenCourse('${c.id}')">View course</button></div>`;
+  else if(!ct) main = `<div class="cls-empty">Loading\u2026</div>`;
+  else if(st==='upcoming') main = `<div class="cls-card"><b>Starts ${clsWhen(s.at)}</b><div style="font-size:12.5px;color:var(--muted);margin-top:4px;">The join button opens 10 minutes before the class. Reopen this page then.</div></div>`;
+  else if(st==='ended') main = `<div class="cls-card"><b>This class has ended.</b>${clsYt(url||'')?`<div style="margin-top:10px;">${clsPlayer(url)}</div>`:''}</div>`;
+  else if(!url) main = `<div class="cls-empty">The join link has not been added yet. Please check again in a minute.</div>`;
+  else if(clsYt(url)) main = clsPlayer(url) + `<a class="cls-link" href="${clsE(url)}" target="_blank" rel="noopener">Open in YouTube</a>`;
+  else main = `<div class="cls-card" style="text-align:center;"><div style="font-size:13px;color:var(--muted);margin-bottom:10px;">The class runs on ${clsE(({zoom:'Zoom',meet:'Google Meet',jitsi:'Jitsi Meet'})[s.p]||'an external link')}.</div><a class="cls-btn" href="${clsE(url)}" target="_blank" rel="noopener">Join live class</a></div>`;
+  const s0 = new Date(s.at), z = d=>d.toISOString().replace(/[-:]/g,'').replace(/\.\d+/,''), s1 = new Date(s.at + (Number(s.dur)||60)*60000);
+  const cal = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(s.t+' - '+c.title)}&dates=${z(s0)}/${z(s1)}`;
+  return `${clsTop('Live class','clsBack()')}<div class="scroll"><div style="padding:0 16px 30px;">
+    <div style="margin-bottom:8px;">${st==='live'?`<span class="cls-b cls-lv"><i class="cls-dot"></i>LIVE NOW</span>`:st==='upcoming'?`<span class="cls-b cls-up">UPCOMING</span>`:`<span class="cls-b cls-end">ENDED</span>`}</div>
+    <div style="font-size:18px;font-weight:800;line-height:1.35;">${clsE(s.t)}</div>
+    <div style="font-size:12.5px;color:var(--muted);margin:4px 0 14px;">${clsE(c.title)} \u00B7 ${clsWhen(s.at)} \u00B7 ${Number(s.dur)||60} min</div>
+    ${main}
+    ${st==='upcoming' ? `<a class="cls-link" href="${cal}" target="_blank" rel="noopener">Add to Google Calendar</a>` : ''}
+  </div></div>`;
+}
+function screenClasses(){
+  clsLoadMine();
+  if(CLS.view==='course') return clsCourseScreen();
+  if(CLS.view==='lesson') return clsLessonScreen();
+  if(CLS.view==='live') return clsLiveRoom();
+  return clsHomeScreen();
+}
+
+/* ---------- ADMIN ---------- */
+function clsAdm(k){ CLS.adm = k; CLS.draft = null; if(k==='requests') clsLoadReq(); else renderAdmin(); }
+async function clsLoadReq(){
+  try{
+    if(!FB.on) CLS.req = (DATA.enrollments||[]).slice();
+    else{ const s = await FB.db.collection('enrollments').get(); CLS.req = s.docs.map(d=>Object.assign({ id:d.id }, d.data())); }
+    CLS.reqLoaded = true;
+  }catch(e){ showToast('Could not load payments: '+(typeof fbFriendlyError==='function' ? fbFriendlyError(e) : (e.message||''))); }
+  CLS.req.sort((a,b)=>(b.at||0)-(a.at||0)); renderAdmin();
+}
+async function clsSetReq(id, st){
+  const r = CLS.req.find(x=>x.id===id); if(!r) return;
+  if(st==='delete' && !confirm('Remove this enrollment record?')) return;
+  try{
+    if(FB.on){ const ref = FB.db.collection('enrollments').doc(id); if(st==='delete') await ref.delete(); else await ref.update({ status:st, upd:Date.now() }); }
+    else{ const e = (DATA.enrollments||[]).find(x=>x.id===id); if(st==='delete') DATA.enrollments = (DATA.enrollments||[]).filter(x=>x.id!==id); else if(e) e.status = st; persistData(); }
+  }catch(e){ showToast('Failed: '+(typeof fbFriendlyError==='function' ? fbFriendlyError(e) : (e.message||''))); return; }
+  if(st==='delete') CLS.req = CLS.req.filter(x=>x.id!==id); else r.status = st;
+  showToast(st==='approved' ? 'Approved - student can open the course' : st==='rejected' ? 'Rejected' : 'Removed'); renderAdmin();
+}
+function adminClasses(){
+  if(CLS.adm==='edit' && CLS.draft) return clsEditForm();
+  const off = featOff('classes'), pend = CLS.req.filter(r=>r.status==='pending').length;
+  const chip = (k,l)=>`<button class="cls-chip ${CLS.adm===k?'on':''}" onclick="clsAdm('${k}')">${l}</button>`;
+  const head = `<div class="admin-header"><h2>Online Classes</h2></div>
+    <div class="cls-card" style="max-width:640px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+      <div style="flex:1;min-width:180px;"><b>${off ? 'Hidden from the app' : 'Visible in the app'}</b><div style="font-size:12px;color:var(--muted);margin-top:2px;">${off ? 'Students cannot see or open Online Classes.' : 'Students can see the Online Classes card on Home.'}</div></div>
+      <button class="cls-btn sm ${off?'':'alt'}" onclick="featSet('classes', ${off?'true':'false'})">${off ? 'Unhide' : 'Hide'}</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px;">${chip('courses','Courses')}${chip('requests','Payments'+(pend?' ('+pend+')':''))}${chip('settings','Settings')}</div>`;
+  if(CLS.adm==='requests') return head + clsReqHtml();
+  if(CLS.adm==='settings') return head + clsSettingsHtml();
+  const cs = DATA.courses||[];
+  return head + `<button class="cls-btn sm" style="margin-bottom:12px;" onclick="clsEdit(null)">+ New course</button>` + (cs.length ? cs.map(c=>`
+    <div class="cls-card" style="max-width:640px;">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><b style="flex:1;min-width:150px;">${clsE(c.title)}</b>${clsBadges(c)}${c.pub===false?'<span class="cls-b cls-end">DRAFT</span>':''}</div>
+      <div style="font-size:12px;color:var(--muted);margin:4px 0 10px;">${(c.lessons||[]).length} lessons \u00B7 ${(c.live||[]).length} live classes${c.teacher?' \u00B7 '+clsE(c.teacher):''}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="cls-btn sm" onclick="clsEdit('${c.id}')">Edit</button><button class="cls-btn sm alt" onclick="clsTogglePub('${c.id}')">${c.pub===false?'Publish':'Unpublish'}</button><button class="cls-btn sm red" onclick="clsDelCourse('${c.id}')">Delete</button></div>
+    </div>`).join('') : `<div class="cls-empty">No courses yet. Tap "+ New course".</div>`);
+}
+function clsTogglePub(id){ const c = clsCourse(id); if(!c) return; c.pub = (c.pub===false); persistData(); renderAdmin(); showToast(c.pub ? 'Published' : 'Unpublished'); }
+async function clsDelCourse(id){
+  const c = clsCourse(id); if(!c || !confirm('Delete "'+c.title+'" permanently?')) return;
+  DATA.courses = (DATA.courses||[]).filter(x=>x.id!==id); if(DATA.clsContent) delete DATA.clsContent[id]; persistData();
+  if(FB.on){ try{ const b = FB.db.batch(); b.delete(FB.db.collection('courseContent').doc(id)); b.delete(FB.db.collection('coursePreview').doc(id)); await b.commit(); }catch(e){} }
+  showToast('Course deleted'); renderAdmin();
+}
+function clsReqHtml(){
+  if(!CLS.reqLoaded) return `<div class="cls-empty">Loading\u2026</div>`;
+  const stc = { pending:'#B8862E', approved:'var(--emerald)', rejected:'#C62828' };
+  const rows = CLS.req.map(r=>`<div class="cls-card" style="max-width:640px;">
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><b>${clsE(r.name)}</b><b style="color:${stc[r.status]||'var(--muted)'};text-transform:uppercase;font-size:11.5px;">${clsE(r.status)}</b></div>
+    <div style="font-size:12.5px;color:var(--muted);line-height:1.8;margin:4px 0 10px;">${clsE(r.title||r.cid)} \u00B7 ${clsMoney(r.amount)}<br>Phone: <b style="user-select:all;">${clsE(r.phone)}</b> \u00B7 UTR: <b style="user-select:all;">${clsE(r.utr)}</b><br>${r.at?new Date(r.at).toLocaleString('en-IN'):''}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      ${r.status!=='approved' ? `<button class="cls-btn sm" onclick="if(confirm('Did ${clsMoney(r.amount)} arrive with UTR ${clsE(r.utr)}?'))clsSetReq('${r.id}','approved')">Approve</button>` : `<button class="cls-btn sm alt" onclick="clsSetReq('${r.id}','rejected')">Revoke access</button>`}
+      ${r.status==='pending' ? `<button class="cls-btn sm red" onclick="clsSetReq('${r.id}','rejected')">Reject</button>` : ''}
+      <button class="cls-btn sm alt" onclick="clsSetReq('${r.id}','delete')">Remove</button></div></div>`).join('');
+  return `<button class="cls-btn sm alt" style="margin-bottom:12px;" onclick="clsLoadReq()">Refresh</button>` + (rows || `<div class="cls-empty">No payment requests yet.</div>`);
+}
+function clsSettingsHtml(){
+  const c = clsCfg();
+  return `<div class="cls-card" style="max-width:640px;">
+    <div class="cls-lb" style="margin-top:0;">UPI ID for course payments</div><input class="cls-in" id="cs-upi" value="${clsE(c.upi)}" placeholder="name@bank">
+    <div class="cls-lb">WhatsApp number (with country code)</div><input class="cls-in" id="cs-wa" value="${clsE(c.wa)}" placeholder="919876543210">
+    <div class="cls-lb">Cloudinary cloud name (for video upload)</div><input class="cls-in" id="cs-cloud" value="${clsE(c.cloud)}" placeholder="e.g. dxyz123abc">
+    <div class="cls-lb">Cloudinary unsigned upload preset</div><input class="cls-in" id="cs-preset" value="${clsE(c.preset)}" placeholder="e.g. classes_unsigned">
+    <div style="font-size:11.5px;color:var(--muted);line-height:1.7;margin:10px 0 14px;">Video upload from your phone: create a free Cloudinary account \u2192 Settings \u2192 Upload \u2192 add an <b>unsigned</b> upload preset. Then the "Upload video" buttons in a course work. Without it you can still paste YouTube / Google Drive / Vimeo / direct video links.</div>
+    <button class="cls-btn" onclick="clsSaveCfg()">Save settings</button></div>`;
+}
+function clsSaveCfg(){
+  const g = id=>((document.getElementById(id)||{}).value||'').trim();
+  DATA.settings = DATA.settings || {};
+  DATA.settings.cls = { upi:g('cs-upi'), wa:g('cs-wa').replace(/\D/g,''), cloud:g('cs-cloud'), preset:g('cs-preset') };
+  persistData(); showToast('Settings saved');
+}
+async function clsEdit(id){
+  let d;
+  if(id){
+    const c = clsCourse(id); if(!c) return; d = JSON.parse(JSON.stringify(c)); d.lessons = d.lessons||[]; d.live = d.live||[];
+    let ct = (DATA.clsContent||{})[id];
+    if(!ct && FB.on){ try{ const s = await FB.db.collection('courseContent').doc(id).get(); if(s.exists) ct = s.data(); }catch(e){} }
+    ct = ct || { l:{}, live:{} };
+    d.lessons.forEach(l=>{ l.url = (ct.l||{})[l.id] || ''; }); d.live.forEach(s=>{ s.url = (ct.live||{})[s.id] || ''; });
+  }else d = { id:clsId('C'), title:'', teacher:'', cat:'', desc:'', price:0, thumb:'', pub:true, created:Date.now(), lessons:[], live:[] };
+  CLS.draft = d; CLS.adm = 'edit'; renderAdmin(); window.scrollTo(0,0);
+}
+function clsCollect(){
+  const d = CLS.draft; if(!d) return; const el = id=>document.getElementById(id), g = id=>{ const e = el(id); return e ? e.value : ''; };
+  d.title = g('cd-title'); d.teacher = g('cd-teacher'); d.cat = g('cd-cat'); d.desc = g('cd-desc'); d.thumb = g('cd-thumb'); d.price = Math.max(0, Number(g('cd-price'))||0);
+  if(el('cd-pub')) d.pub = el('cd-pub').checked;
+  d.lessons.forEach((l,i)=>{ l.t = g('cl-t-'+i); l.url = g('cl-u-'+i).trim(); l.type = g('cl-ty-'+i) || 'video'; l.dur = g('cl-d-'+i); if(el('cl-f-'+i)) l.free = el('cl-f-'+i).checked; });
+  d.live.forEach((s,i)=>{ s.t = g('lv-t-'+i); s.p = g('lv-p-'+i) || 'youtube'; s.url = g('lv-u-'+i).trim(); const at = g('lv-at-'+i); s.at = at ? new Date(at).getTime() : 0; s.dur = Number(g('lv-d-'+i))||60; s.status = g('lv-s-'+i) || 'auto'; });
+}
+function clsEditForm(){
+  const d = CLS.draft, up = !!(clsCfg().cloud && clsCfg().preset);
+  const ub = (kind,i,type)=> up ? `<button class="cls-btn sm alt" onclick="clsUploadPick('${kind}',${i},'${type||''}')">Upload</button>` : '';
+  const les = d.lessons.map((l,i)=>`<div class="cls-adm-box">
+    <div style="display:flex;gap:6px;align-items:center;"><b style="font-size:12px;color:var(--muted);">#${i+1}</b><input class="cls-in" id="cl-t-${i}" value="${clsE(l.t)}" placeholder="Lesson title">
+      <button class="cls-btn sm alt" onclick="clsMove(${i},-1)">\u2191</button><button class="cls-btn sm alt" onclick="clsMove(${i},1)">\u2193</button><button class="cls-btn sm red" onclick="clsDelLesson(${i})">\u2715</button></div>
+    <div class="cls-g2" style="margin-top:8px;"><select class="cls-in" id="cl-ty-${i}"><option value="video" ${l.type==='video'||!l.type?'selected':''}>Video</option><option value="pdf" ${l.type==='pdf'?'selected':''}>PDF / notes</option><option value="link" ${l.type==='link'?'selected':''}>Web link</option></select>
+      <input class="cls-in" id="cl-d-${i}" inputmode="numeric" value="${clsE(l.dur||'')}" placeholder="Minutes"></div>
+    <div style="display:flex;gap:6px;margin-top:8px;"><input class="cls-in" id="cl-u-${i}" value="${clsE(l.url||'')}" placeholder="YouTube / Drive / Vimeo / video link">${ub('l',i,l.type)}</div>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12.5px;font-weight:700;"><input type="checkbox" id="cl-f-${i}" ${l.free?'checked':''}> Free preview (open even without enrolling)</label></div>`).join('');
+  const lv = d.live.map((s,i)=>`<div class="cls-adm-box">
+    <div style="display:flex;gap:6px;"><input class="cls-in" id="lv-t-${i}" value="${clsE(s.t)}" placeholder="Live class title"><button class="cls-btn sm red" onclick="clsDelLive(${i})">\u2715</button></div>
+    <div class="cls-g2" style="margin-top:8px;"><input class="cls-in" type="datetime-local" id="lv-at-${i}" value="${clsDt(s.at)}"><input class="cls-in" id="lv-d-${i}" inputmode="numeric" value="${Number(s.dur)||60}" placeholder="Minutes"></div>
+    <div class="cls-g2" style="margin-top:8px;"><select class="cls-in" id="lv-p-${i}"><option value="youtube" ${s.p==='youtube'||!s.p?'selected':''}>YouTube Live (plays in app)</option><option value="zoom" ${s.p==='zoom'?'selected':''}>Zoom</option><option value="meet" ${s.p==='meet'?'selected':''}>Google Meet</option><option value="jitsi" ${s.p==='jitsi'?'selected':''}>Jitsi (auto room)</option><option value="other" ${s.p==='other'?'selected':''}>Other link</option></select>
+      <select class="cls-in" id="lv-s-${i}"><option value="auto" ${(!s.status||s.status==='auto')?'selected':''}>Status: auto (by time)</option><option value="live" ${s.status==='live'?'selected':''}>Force LIVE now</option><option value="ended" ${s.status==='ended'?'selected':''}>Mark ended</option></select></div>
+    <input class="cls-in" style="margin-top:8px;" id="lv-u-${i}" value="${clsE(s.url||'')}" placeholder="Join link (leave empty for Jitsi auto room)"></div>`).join('');
+  return `<div class="admin-header"><h2>${(DATA.courses||[]).some(c=>c.id===d.id)?'Edit course':'New course'}</h2></div>
+  <div style="max-width:640px;">
+    <div id="cls-up" class="cls-card" style="display:none;"><div id="cls-up-t" style="font-size:12.5px;font-weight:700;">Uploading\u2026</div><div class="cls-bar"><i id="cls-up-b" style="width:0%"></i></div></div>
+    <div class="cls-card">
+      <div class="cls-lb" style="margin-top:0;">Course title</div><input class="cls-in" id="cd-title" value="${clsE(d.title)}" placeholder="e.g. Basic Fiqh Course">
+      <div class="cls-g2"><div><div class="cls-lb">Teacher</div><input class="cls-in" id="cd-teacher" value="${clsE(d.teacher)}"></div><div><div class="cls-lb">Category</div><input class="cls-in" id="cd-cat" value="${clsE(d.cat)}" placeholder="Fiqh, Quran\u2026"></div></div>
+      <div class="cls-lb">Price in \u20B9 (0 = Free)</div><input class="cls-in" id="cd-price" inputmode="numeric" value="${clsE(d.price)}">
+      <div class="cls-lb">Cover image link</div><div style="display:flex;gap:6px;"><input class="cls-in" id="cd-thumb" value="${clsE(d.thumb)}" placeholder="https://\u2026">${ub('thumb',0)}</div>
+      <div class="cls-lb">Description</div><textarea class="cls-in" id="cd-desc" rows="4">${clsE(d.desc)}</textarea>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px;font-weight:700;"><input type="checkbox" id="cd-pub" ${d.pub!==false?'checked':''}> Published (visible to students)</label></div>
+    <div class="cls-lb">Lessons / video course</div>${les}
+    <button class="cls-btn sm alt" onclick="clsAddLesson()">+ Add lesson</button>
+    <div class="cls-lb" style="margin-top:18px;">Live classes</div>${lv}
+    <button class="cls-btn sm alt" onclick="clsAddLive()">+ Schedule live class</button>
+    <div style="display:flex;gap:8px;margin-top:22px;"><button class="cls-btn" onclick="clsSave()">Save course</button><button class="cls-btn alt" style="width:40%;" onclick="CLS.draft=null;CLS.adm='courses';renderAdmin()">Cancel</button></div>
+  </div>`;
+}
+function clsAddLesson(){ clsCollect(); CLS.draft.lessons.push({ id:clsId('L'), t:'', type:'video', dur:'', free:false, url:'' }); renderAdmin(); }
+function clsAddLive(){ clsCollect(); CLS.draft.live.push({ id:clsId('V'), t:'', p:'youtube', at:Date.now()+3600000, dur:60, status:'auto', url:'' }); renderAdmin(); }
+function clsDelLesson(i){ clsCollect(); CLS.draft.lessons.splice(i,1); renderAdmin(); }
+function clsDelLive(i){ clsCollect(); CLS.draft.live.splice(i,1); renderAdmin(); }
+function clsMove(i, dir){ clsCollect(); const a = CLS.draft.lessons, j = i+dir; if(j<0 || j>=a.length) return; const t = a[i]; a[i] = a[j]; a[j] = t; renderAdmin(); }
+function clsUploadPick(kind, i, type){
+  const cfg = clsCfg(); if(!cfg.cloud || !cfg.preset){ showToast('Add Cloudinary details in Settings first'); return; }
+  clsCollect(); const inp = document.createElement('input'); inp.type = 'file';
+  inp.accept = kind==='thumb' ? 'image/*' : (type==='pdf' ? 'application/pdf' : 'video/*,audio/*,application/pdf');
+  inp.onchange = ()=>{ const f = inp.files && inp.files[0]; if(f) clsUpload(f, kind, i); }; inp.click();
+}
+function clsUpload(file, kind, i){
+  const cfg = clsCfg(), fd = new FormData(); fd.append('file', file); fd.append('upload_preset', cfg.preset);
+  const x = new XMLHttpRequest(); x.open('POST', 'https://api.cloudinary.com/v1_1/'+encodeURIComponent(cfg.cloud)+'/auto/upload');
+  const box = document.getElementById('cls-up'); if(box){ box.style.display = 'block'; window.scrollTo(0,0); }
+  const done = ()=>{ const b = document.getElementById('cls-up'); if(b) b.style.display = 'none'; };
+  x.upload.onprogress = e=>{ if(!e.lengthComputable) return; const p = Math.round(e.loaded*100/e.total), b = document.getElementById('cls-up-b'), t = document.getElementById('cls-up-t'); if(b) b.style.width = p+'%'; if(t) t.textContent = 'Uploading '+p+'% \u2014 '+file.name; };
+  x.onload = ()=>{
+    try{
+      const r = JSON.parse(x.responseText);
+      if(x.status>=200 && x.status<300 && r.secure_url){
+        const d = CLS.draft; if(!d){ return; }
+        if(kind==='thumb') d.thumb = r.secure_url;
+        else if(kind==='l'){ d.lessons[i].url = r.secure_url; if(r.duration && !d.lessons[i].dur) d.lessons[i].dur = String(Math.max(1, Math.round(r.duration/60))); }
+        showToast('Upload complete'); renderAdmin(); return;
+      }
+      showToast('Upload failed: '+((r.error && r.error.message) || x.status));
+    }catch(e){ showToast('Upload failed'); }
+    done();
+  };
+  x.onerror = ()=>{ showToast('Network error - upload failed'); done(); };
+  x.send(fd);
+}
+async function clsSave(){
+  clsCollect(); const d = CLS.draft; if(!d) return;
+  if(!d.title.trim()){ showToast('Enter the course title'); return; }
+  const lessons = d.lessons.filter(l=>l.t.trim()), live = d.live.filter(s=>s.t.trim() && s.at);
+  const pub = { id:d.id, title:d.title.trim(), teacher:d.teacher.trim(), cat:d.cat.trim(), desc:d.desc.trim(), price:d.price, thumb:d.thumb.trim(), pub:d.pub!==false, created:d.created||Date.now(),
+    lessons: lessons.map(l=>({ id:l.id, t:l.t.trim(), type:l.type||'video', dur:String(l.dur||'').trim(), free:!!l.free })),
+    live: live.map(s=>({ id:s.id, t:s.t.trim(), p:s.p||'youtube', at:s.at, dur:s.dur, status:s.status||'auto' })) };
+  const content = { l:{}, live:{} };
+  lessons.forEach(l=>{ content.l[l.id] = l.url||''; });
+  live.forEach(s=>{ content.live[s.id] = (s.p==='jitsi' && !s.url) ? 'https://meet.jit.si/SawadEAzam-'+s.id : (s.url||''); });
+  const arr = DATA.courses || (DATA.courses = []), ix = arr.findIndex(x=>x.id===d.id); if(ix>=0) arr[ix] = pub; else arr.push(pub);
+  DATA.clsContent = DATA.clsContent || {}; DATA.clsContent[d.id] = content;
+  persistData();
+  if(FB.on && FB.db){
+    try{
+      const free = pub.price<=0, pv = { l:{} }; pub.lessons.forEach(l=>{ if(l.free || free) pv.l[l.id] = content.l[l.id]; });
+      const b = FB.db.batch();
+      b.set(FB.db.collection('courseContent').doc(d.id), { l:content.l, live:content.live, free, at:Date.now() });
+      b.set(FB.db.collection('coursePreview').doc(d.id), pv);
+      await b.commit();
+    }catch(e){ showToast('Saved on this phone, but cloud save failed: '+(typeof fbFriendlyError==='function' ? fbFriendlyError(e) : (e.message||'')) + ' (publish the new Firestore rules)'); return; }
+  }
+  CLS.draft = null; CLS.adm = 'courses'; CLS.content = {}; showToast('Course saved'); renderAdmin();
+}
+
+/* Home: the 5 category boxes (Aqaid, Quran, Masail ...) sit right under the banner, everything else follows */
+const catsHome0 = screenHome;
+screenHome = function(){
+  let h = catsHome0.apply(this, arguments);
+  try{
+    const m = h.indexOf('<!--cats-start-->'), a = m<0 ? -1 : h.indexOf('<div class="qgrid">', m), b = h.indexOf('<!--cats-end-->'), c = h.indexOf('<!--banner-end-->');
+    if(a>=0 && b>a && c>=0 && c<a){
+      const blk = h.slice(a, b+15); h = h.slice(0,a) + h.slice(b+15);
+      const k = h.indexOf('<!--banner-end-->') + 17; h = h.slice(0,k) + blk + h.slice(k);
+    }
+  }catch(e){}
+  return h;
+};
+</script>
+
+<script>
+/* Owner controls, course permission, admin lock */
+function isMainOwner(){ return !!(FB.on && FB.net && FB.net._admin && FB.net._admin.uid===FB.net.uid); }
+function ownerBoxHtml(list){
+  if(!isMainOwner()) return '';
+  const co = FB.net._admin.devices || [];
+  return '<h4 style="margin:18px 0 8px;">Permissions</h4>' + (list||[]).map(s=>{
+    const c = !!s.courses, o = co.indexOf(s.id)>=0;
+    return `<div class="qz-li" style="gap:8px;flex-wrap:wrap;"><span style="flex:1;">${escapeHtml(s.name||s.id.slice(0,8))}</span>
+    <button class="cls-btn sm ${c?'':'alt'}" onclick="setCoursePerm('${s.id}',${!c})">Courses: ${c?'On':'Off'}</button>
+    <button class="cls-btn sm ${o?'':'alt'}" onclick="setCoOwner('${s.id}',${!o})">Full admin: ${o?'On':'Off'}</button></div>`; }).join('');
+}
+async function setCoursePerm(id, on){
+  try{ await FB.db.collection('staff').doc(id).update({ courses:on }); await fbLoadStaff(); }catch(e){ showToast(fbFriendlyError(e)); }
+}
+async function setCoOwner(id, on){
+  if(!confirm(on ? 'Give this person full admin access?' : 'Remove full admin access?')) return;
+  const F = firebase.firestore.FieldValue;
+  try{ await FB.db.collection('config').doc('admin').update({ devices: on ? F.arrayUnion(id) : F.arrayRemove(id) }); await fbLoadStaff(); }catch(e){ showToast(fbFriendlyError(e)); }
+}
+/* Tap lock: only team members (or a device that was once team) can open the panel */
+function panelLocked(){
+  try{ if(FB.staff){ localStorage.setItem('dc:team-dev','1'); return false; } if(localStorage.getItem('dc:team-dev')==='1') return false; }catch(e){}
+  if(FB.on) return !!(FB.net && FB.net._admin);
+  return !!fbCfgGet();
+}
+const _brandTap = brandTap, _versionTap = versionTap, _gate = openStaffGate;
+let _rec = [];
+function recTap(){
+  const now = Date.now(); _rec = _rec.filter(t=>now-t<10000); _rec.push(now);
+  if(_rec.length>=15){ _rec = []; try{ closeSettings(); }catch(e){} _gate('admin'); } /* owner recovery on a new phone */
+}
+brandTap = function(){ if(!panelLocked()) _brandTap(); else recTap(); };
+versionTap = function(){ if(!panelLocked()) _versionTap(); else recTap(); };
+openStaffGate = function(m){ if(!panelLocked()) _gate(m); };
+/* Course panel for permitted scholars */
+function courseOnly(){ return !!(FB.staff && FB.staff.courses) && !staffAllowed('admin'); }
+clsIsAdmin = function(){ try{ return !!staffAllowed('admin') || courseOnly(); }catch(e){ return false; } };
+const _renderAdmin = renderAdmin;
+let crsBox = null;
+function crsDraw(){
+  crsBox.innerHTML = '<button class="cls-btn sm alt" onclick="crsClose()">Close</button>' + adminClasses();
+  const hide = crsBox.querySelector('[onclick^="featSet"]'); if(hide) hide.parentElement.remove();
+  crsBox.querySelectorAll('[onclick*="\'settings\'"]').forEach(b=>b.remove());
+}
+renderAdmin = function(){ if(crsBox && courseOnly()) crsDraw(); else _renderAdmin.apply(this, arguments); };
+function crsOpen(){
+  crsBox = document.createElement('div');
+  crsBox.style.cssText = 'position:fixed;inset:0;z-index:900;overflow:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 16px 32px;background:var(--paper,#fff);';
+  document.body.appendChild(crsBox); CLS.adm = 'courses'; crsDraw(); clsLoadReq();
+}
+function crsClose(){ if(crsBox) crsBox.remove(); crsBox = null; }
+const crsBtn = document.createElement('button');
+crsBtn.className = 'cls-btn sm'; crsBtn.textContent = 'Manage courses';
+crsBtn.style.cssText = 'position:fixed;right:12px;bottom:90px;z-index:800;width:auto;display:none;';
+crsBtn.onclick = crsOpen; document.body.appendChild(crsBtn);
+setInterval(()=>{ const on = courseOnly(); crsBtn.style.display = on && !crsBox ? '' : 'none'; if(!on) crsClose(); }, 1500);
+
+/* Shop: QR + UPI app buttons on the pay card */
+const _mkPayCardHtml = mkPayCardHtml;
+mkPayCardHtml = function(){
+  let h = _mkPayCardHtml.apply(this, arguments);
+  try{
+    const o = MK.mine.find(x=>x.id===MK.cur);
+    const mark = '<div style="font-size:12px;margin:12px 0 5px;font-weight:700;">After paying';
+    if(!o || o.payStatus!=='pending' || h.indexOf(mark)<0) return h;
+    const cfg = shopCfg(), amt = mkP(o.total), link = mkUpiLink(cfg.upi, cfg.name, amt, 'Order '+o.id);
+    const q = link.slice(link.indexOf('?')+1);
+    const b = (t,u)=>`<a href="${mkE(u)}" style="flex:1;text-align:center;text-decoration:none;padding:10px 4px;border:1px solid var(--paper-line);border-radius:10px;font-size:12.5px;font-weight:700;color:var(--ink);">${t}</a>`;
+    const why = o.reason ? `<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:rgba(160,40,40,.1);color:var(--ruby);font-size:12px;font-weight:700;">${mkE(o.reason)}</div>` : '';
+    const box = why + `<div style="text-align:center;margin-top:12px;"><div style="display:inline-block;padding:10px;background:#fff;border-radius:12px;line-height:0;">${QRG.svg(link,190)}</div><div style="font-size:11px;color:var(--muted);margin-top:6px;">Scan with any UPI app (from another phone)</div></div>
+      <div style="display:flex;gap:8px;margin-top:10px;">${b('GPay','tez://upi/pay?'+q)}${b('PhonePe','phonepe://pay?'+q)}${b('Paytm','paytmmp://pay?'+q)}</div>`;
+    h = h.replace(mark, box + mark);
+  }catch(e){}
+  return h;
+};
+
+/* Admin: ask the customer to re-enter a wrong UTR, and alert on new payments */
+async function mkAskAgain(id){
+  const o = MK.orders.find(x=>x.id===id); if(!o || o.payStatus!=='submitted') return;
+  if(!confirm('Send this back to the customer to enter the UTR again?')) return;
+  try{
+    const b = FB.db.batch();
+    b.update(FB.db.collection('shopOrders').doc(id), { payStatus:'pending', utr:firebase.firestore.FieldValue.delete(), reason:'UTR was not found. Check it in your UPI app and enter it again.' });
+    if(o.utr) b.delete(FB.db.collection('utrs').doc(String(o.utr)));
+    await b.commit(); showToast('Sent back to the customer');
+  }catch(e){ showToast('Failed: '+((e&&e.message)||e)); }
+}
+const _mkPayHtml = mkPayHtml;
+mkPayHtml = function(){
+  return _mkPayHtml.apply(this, arguments).replace(/(onclick="mkReject\('([^']+)'\)">Not received[^<]*<\/button>)/g,
+    '$1<button class="btn-ghost" onclick="mkAskAgain(\'$2\')">Wrong UTR — ask again</button>');
+};
+let _mkSeen = null;
+setInterval(()=>{
+  try{
+    if(!FB.staff || !FB.staff.master || !MK || !MK.orders) return;
+    const n = MK.orders.filter(o=>o.payStatus==='submitted').length;
+    if(_mkSeen!==null && n>_mkSeen){ showToast('New payment to confirm ('+n+')'); try{ navigator.vibrate && navigator.vibrate([200,100,200]); }catch(e){} }
+    _mkSeen = n;
+  }catch(e){}
+}, 4000);
+
+/* Owner restore on a new phone: admin email + password */
+const _staffGateRender = staffGateRender;
+staffGateRender = function(){
+  try{
+    const g0 = staffGateEl();
+    if(g0 && g0.classList.contains('show') && !g0.dataset.sec && FB.on && FB.net && FB.net.uid && !secAdminDoc() && !FB.staff){
+      if(!g0.querySelector('#sec-em')){
+        g0.innerHTML = `<div class="sg-card"><div class="sg-lock">${icon('user',24,'var(--gold-light)')}</div><h2>Set up the owner</h2>
+          <div class="sub">First time only. Create your admin email and password. After this, only you (and people you add) can open the admin panel.</div>
+          <div class="field"><label>Email (Gmail)</label><input id="sec-em" type="email" autocomplete="username"></div>
+          <div class="field"><label>Password</label><input id="sec-pw" type="password" autocomplete="new-password" placeholder="8+ characters, letters and numbers"></div>
+          <div class="field"><label>Repeat password</label><input id="sec-pw2" type="password" autocomplete="new-password"></div>
+          <div class="sg-err" id="own-err"></div>
+          <button class="btn-primary sg-btn" onclick="ownSetup()">${icon('check',15,'#fff')} Become the owner</button>
+          <button class="sg-x" onclick="closeStaffGate()">Cancel</button></div>`;
+      }
+      return;
+    }
+  }catch(e){}
+  _staffGateRender.apply(this, arguments);
+  try{
+    const g = staffGateEl(); if(!g || !g.classList.contains('show') || g.dataset.sec || !FB.on) return;
+    if(staffAllowed('admin') || staffAllowed('scholar')) return;
+    const card = g.querySelector('.sg-card'); if(!card || card.querySelector('#own-em')) return;
+    const x = document.createElement('details'); x.style.cssText = 'margin-top:10px;text-align:left;';
+    x.innerHTML = `<summary style="cursor:pointer;font-weight:700;text-align:center;">I am the owner</summary>
+      <div class="field"><label>Admin email</label><input id="own-em" type="email" value="${escapeHtml((function(){ try{ return localStorage.getItem('dc:adm-email')||''; }catch(e){ return ''; } })())}"></div>
+      <div class="field"><label>Admin password</label><input id="own-pw" type="password"></div>
+      <div class="sg-err" id="own-err"></div>
+      <button class="btn-primary sg-btn" onclick="ownRestore()">Make this phone admin</button>`;
+    card.insertBefore(x, card.querySelector('.sg-x'));
+  }catch(e){}
+};
+async function ownRestore(){
+  const er = m=>{ const e = document.getElementById('own-err'); if(e) e.textContent = m; };
+  const email = ((document.getElementById('own-em')||{}).value||'').trim().toLowerCase(), pw = (document.getElementById('own-pw')||{}).value||'';
+  if(!email || !pw){ er('Enter email and password'); return; }
+  const a = secAdminDoc(); if(!a){ er('No admin exists yet'); return; }
+  if(!a.credUid){ er('No admin password was ever set, so this phone cannot be restored this way.'); return; }
+  er('Checking...');
+  try{
+    const v = await secVerify(email, pw); try{ await v.au.signOut(); }catch(_){}
+    const r = await FB.auth.signInWithEmailAndPassword(email, pw);
+    await FB.db.collection('config').doc('admin').update({ uid:r.user.uid, devices:[r.user.uid] });
+    try{ localStorage.setItem('dc:adm-email', email); localStorage.setItem('dc:team-dev','1'); sessionStorage.setItem('dc:adm-unlock', String(Date.now())); }catch(_){}
+    showToast('This phone is the admin now'); setTimeout(()=>location.reload(), 800);
+  }catch(e){ er(secFriendly(e)); }
+}
+
+async function ownSetup(){
+  await secCreateClaim();
+  const e = document.getElementById('own-err'); if(e) e.textContent = SEC.msg || '';
+}
 </script>
 </body>
 </html>

@@ -71,13 +71,6 @@ public class MainActivity extends BridgeActivity {
     try {
       SharedPreferences sp = getSharedPreferences("sawad", Context.MODE_PRIVATE);
       if (!sp.getBoolean("permsDone", false)) return;
-      if (!sp.getBoolean("alarmAsked", false)) {
-        sp.edit().putBoolean("alarmAsked", true).apply();
-        if (!canExact()) {
-          askWhy("Permission needed for Azaan", "To play the Azaan at the exact prayer time, Sawad-e-Azam needs the 'Alarms & reminders' permission. Please allow it on the next screen.", new Runnable() { public void run() { openAlarm(); } });
-          return;
-        }
-      }
       if (!sp.getBoolean("batAsked", false)) {
         sp.edit().putBoolean("batAsked", true).apply();
         if (!batteryOk()) {
@@ -187,6 +180,36 @@ public class MainActivity extends BridgeActivity {
   }
 
   public class SawadNative {
+    @JavascriptInterface
+    public boolean nativeAzaan() {
+      return true;
+    }
+
+    @JavascriptInterface
+    public int scheduleAzaan(String json) {
+      try { return AzaanScheduler.schedule(MainActivity.this, json); } catch (Exception e) { return -1; }
+    }
+
+    @JavascriptInterface
+    public void cancelAzaan() {
+      try { AzaanScheduler.cancelAll(MainActivity.this); } catch (Exception e) { }
+    }
+
+    @JavascriptInterface
+    public int azaanCount() {
+      return AzaanScheduler.count(MainActivity.this);
+    }
+
+    @JavascriptInterface
+    public boolean testAzaan(int seconds) {
+      try { AzaanScheduler.setOne(MainActivity.this, 99, "Azaan test", System.currentTimeMillis() + seconds * 1000L); return true; } catch (Exception e) { return false; }
+    }
+
+    @JavascriptInterface
+    public void stopAzaan() {
+      try { startService(new Intent(MainActivity.this, AzaanService.class).setAction(AzaanService.STOP)); } catch (Exception e) { }
+    }
+
     @JavascriptInterface
     public void requestPerms() {
       runOnUiThread(new Runnable() {

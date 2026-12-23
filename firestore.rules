@@ -6,13 +6,15 @@ service cloud.firestore {
     function adminDoc() { return get(/databases/$(database)/documents/config/admin).data; }
     function isAdmin() { return signedIn() && adminExists() && (adminDoc().uid == request.auth.uid || request.auth.uid in adminDoc().get('devices', [])); }
     function isStaff() { return isAdmin() || (signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid))); }
+    function canCourses() { return isAdmin() || (signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid)) && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.get('courses', false) == true); }
     function notBlocked() { return signedIn() && !exists(/databases/$(database)/documents/blocks/$(request.auth.uid)); }
     function myScholarId() { return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.get('scholarId', ''); }
 
     match /config/admin {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid && request.resource.data.devices == [request.auth.uid] && !adminExists();
-      allow update, delete: if isAdmin();
+      allow delete: if isAdmin() && request.auth.uid == resource.data.uid;
+      allow update: if isAdmin() && (request.auth.uid == resource.data.uid || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid','devices']));
       allow update: if signedIn() && adminExists() && request.auth.uid == adminDoc().get('credUid', '-') && request.resource.data.credUid == resource.data.credUid;
       allow update: if signedIn() && exists(/databases/$(database)/documents/adminClaim/$(request.auth.uid)) && request.resource.data.uid == request.auth.uid && request.resource.data.devices == [request.auth.uid] && request.resource.data.credUid == resource.data.credUid;
     }
@@ -40,6 +42,8 @@ service cloud.firestore {
         || (isStaff() && resource.data.type in ['articles', 'qa'] && request.resource.data.type in ['articles', 'qa'])
         || (isStaff() && resource.data.type == 'scholars' && myScholarId() == resource.data.id);
       allow delete: if isAdmin() || (isStaff() && resource.data.type in ['articles', 'qa']);
+      allow create, update: if canCourses() && request.resource.data.type == 'courses' && (resource == null || resource.data.type == 'courses');
+      allow delete: if canCourses() && resource.data.type == 'courses';
     }
     match /live/current {
       allow read: if signedIn();
@@ -147,6 +151,27 @@ service cloud.firestore {
     }
     match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /courseContent/{cid} {
+      allow read: if canCourses() || (signedIn() && resource.data.get('free', false) == true)
+        || (signedIn() && exists(/databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + cid))
+            && get(/databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + cid)).data.status == 'approved');
+      allow write: if canCourses();
+    }
+    match /coursePreview/{cid} {
+      allow read: if signedIn();
+      allow write: if canCourses();
+    }
+    match /enrollments/{id} {
+      allow read: if canCourses() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if notBlocked() && request.resource.data.uid == request.auth.uid && id == request.auth.uid + '_' + request.resource.data.cid
+        && request.resource.data.keys().hasOnly(['uid','cid','name','phone','utr','amount','status','at','title'])
+        && request.resource.data.status == 'pending' && request.resource.data.utr is string && request.resource.data.utr.size() == 12
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40;
+      allow update: if canCourses() || (signedIn() && resource.data.uid == request.auth.uid && resource.data.status == 'rejected'
+        && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly(['uid','cid','name','phone','utr','amount','status','at','title']));
+      allow delete: if canCourses();
     }
     match /media/{id} {
       allow read: if signedIn();
