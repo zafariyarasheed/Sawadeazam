@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
-    paths: [ 'index.html', 'manifest.webmanifest', 'sw.js', 'icon-*.png', 'azaan.mp3', 'assets/*', '.github/workflows/build-apk.yml', 'signing.gradle', 'MainActivity.java' ]
+    paths: [ 'index.html', 'manifest.webmanifest', 'sw.js', 'icon-*.png', 'azaan.mp3', 'assets/*', 'qa/*', 'azaan*.mp3', 'welcome.mp3', '.github/workflows/build-apk.yml', 'signing.gradle', 'MainActivity.java', 'Azaan*.java' ]
 permissions:
   contents: write
 jobs:
@@ -45,6 +45,8 @@ jobs:
         run: |
           mkdir -p /tmp/cap/www && cd /tmp/cap
           cp "$GITHUB_WORKSPACE"/index.html "$GITHUB_WORKSPACE"/manifest.webmanifest "$GITHUB_WORKSPACE"/sw.js "$GITHUB_WORKSPACE"/icon-*.png www/
+          if [ -d "$GITHUB_WORKSPACE/qa" ]; then cp -r "$GITHUB_WORKSPACE/qa" www/qa; fi
+          for f in azaan.mp3 azaan-fajr.mp3 azaan-zuhr.mp3 azaan-asr.mp3 azaan-maghrib.mp3 azaan-isha.mp3 welcome.mp3; do if [ -f "$GITHUB_WORKSPACE/$f" ]; then cp "$GITHUB_WORKSPACE/$f" www/; fi; done
           npm init -y >/dev/null
           npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/local-notifications@6
           npm i -D @capacitor/assets@3
@@ -54,19 +56,34 @@ jobs:
           # optional: your own azaan sound for the reminder (put azaan.mp3 in the repo)
           if [ -f "$GITHUB_WORKSPACE/azaan.mp3" ]; then mkdir -p android-res && echo '{"azaan":true}' > www/native.json; fi
           npx cap add android
-          if [ -f "$GITHUB_WORKSPACE/azaan.mp3" ]; then mkdir -p android/app/src/main/res/raw && cp "$GITHUB_WORKSPACE/azaan.mp3" android/app/src/main/res/raw/azaan.mp3; fi
+          NAT=""; if [ -f "$GITHUB_WORKSPACE/azaan-native.mp3" ]; then NAT="$GITHUB_WORKSPACE/azaan-native.mp3"; elif [ -f "$GITHUB_WORKSPACE/azaan.mp3" ]; then NAT="$GITHUB_WORKSPACE/azaan.mp3"; fi
+          if [ -n "$NAT" ]; then mkdir -p android/app/src/main/res/raw && cp "$NAT" android/app/src/main/res/raw/azaan.mp3; fi
           # app icon and splash screen
           mkdir -p assets && cp "$GITHUB_WORKSPACE"/assets/*.png assets/
           npx capacitor-assets generate --android --iconBackgroundColor '#0B231D' --splashBackgroundColor '#0B231D' || echo "icon step skipped"
-          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n    <application#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n    <application#' android/app/src/main/AndroidManifest.xml
+          # azaan that plays with the app closed: service + alarm receiver + boot receiver
+          sed -i 's#</application>#    <service android:name=".AzaanService" android:exported="false" android:foregroundServiceType="mediaPlayback" />\n    <receiver android:name=".AzaanReceiver" android:exported="false" />\n    <receiver android:name=".AzaanBootReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.QUICKBOOT_POWERON" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter></receiver>\n  </application>#' android/app/src/main/AndroidManifest.xml
+          grep -c 'AzaanService' android/app/src/main/AndroidManifest.xml
+          test -f android/app/src/main/res/raw/azaan.mp3 || echo "WARNING: azaan.mp3 missing, the phone default alarm tone will play"
           sed -i "s/versionCode 1/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"1.0\"/versionName \"2.${GITHUB_RUN_NUMBER}\"/" android/app/build.gradle
           cat "$GITHUB_WORKSPACE"/signing.gradle >> android/app/build.gradle
-          cp "$GITHUB_WORKSPACE"/MainActivity.java android/app/src/main/java/com/sawadeazam/app/MainActivity.java
+          for f in MainActivity AzaanScheduler AzaanReceiver AzaanService AzaanBootReceiver; do cp "$GITHUB_WORKSPACE/$f.java" android/app/src/main/java/com/sawadeazam/app/$f.java; done
           npx cap sync android
       - name: Build signed APK
         run: |
-          cd /tmp/cap/android && chmod +x gradlew && ./gradlew assembleRelease
+          cd /tmp/cap/android && chmod +x gradlew
+          # downloads from Google/Maven sometimes fail for a moment on GitHub servers: try up to 3 times
+          for i in 1 2 3; do ./gradlew assembleRelease --no-daemon --refresh-dependencies && break; echo "Build attempt $i failed, retrying in 30s"; sleep 30; done
+          test -f app/build/outputs/apk/release/app-release.apk
           cp app/build/outputs/apk/release/app-release.apk /tmp/sawad-e-azam.apk
+      - name: Check the APK is valid and signed (the build stops here if it is not)
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          ls -l /tmp/sawad-e-azam.apk
+          unzip -tq /tmp/sawad-e-azam.apk
+          "$BT/apksigner" verify --verbose --print-certs /tmp/sawad-e-azam.apk
+          "$BT/aapt" dump badging /tmp/sawad-e-azam.apk | grep -E "^package:|^sdkVersion|^targetSdkVersion|^application-label:" || true
       - uses: actions/upload-artifact@v4
         with:
           name: sawad-e-azam-apk
