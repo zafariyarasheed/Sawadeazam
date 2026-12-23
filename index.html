@@ -969,6 +969,7 @@
 .ambient u{ position:absolute; left:var(--x,50%); bottom:0; width:4px; height:4px; border-radius:50%; text-decoration:none; background:rgba(199,154,75,.95); box-shadow:0 0 8px rgba(228,197,131,.9); opacity:0; animation:ambRise var(--d,9s) linear var(--dl,0s) infinite; }
 @keyframes ambDrift{ from{ transform:translate(0,0) scale(1); } to{ transform:translate(34px,26px) scale(1.18); } }
 @keyframes ambRise{ 0%{ opacity:0; transform:translateY(0) scale(.6); } 15%{ opacity:.9; } 100%{ opacity:0; transform:translateY(-250px) scale(1.2); } }
+.brand .brand-icon{ width:42px; height:42px; flex:0 0 42px; align-items:center; justify-content:center; border-radius:13px; background:radial-gradient(circle at 50% 40%, #2A7A5C, #0E3A2B 65%, #081F17); border:1.5px solid #C79A4B; box-shadow:0 4px 12px rgba(14,58,43,.35); }
 .brand-logo{ border-radius:7px; object-fit:contain; display:block; animation:brandFloat 5s ease-in-out infinite; }
 @keyframes brandFloat{ 0%,100%{ transform:translateY(0) rotate(0); } 50%{ transform:translateY(-2px) rotate(-3deg); } }
 @keyframes navPop{ 0%{ transform:scale(.7) translateY(4px); } 60%{ transform:scale(1.22) translateY(-3px); } 100%{ transform:none; } }
@@ -7386,7 +7387,7 @@ function screenHome(){
   let html = `
   <div class="scroll">
     <div class="brandline">
-      <div class="brand" onclick="brandTap()"><span class="brand-icon" style="display:inline-flex;">${brandMarkHtml(24)}</span> ${escapeHtml(appName())}</div>
+      <div class="brand" onclick="brandTap()"><span class="brand-icon" style="display:inline-flex;">${brandMarkHtml(34)}</span> ${escapeHtml(appName())}</div>
       <div style="display:flex;gap:4px;align-items:center;">
         <button class="iconbtn" onclick="openSettings()" aria-label="Settings">${icon('settings',19)}</button>
         <button class="iconbtn" onclick="selectTab('account')" aria-label="Account">
@@ -20250,8 +20251,10 @@ chooserNeeded = function(){ return false; };
 
 /* 6. admin account: existing Gmail/email is fine (signs in with its password instead of failing), plus a nickname */
 secCreateClaim = async function(){
-  if(SEC.busy) return; const email = secVal('sec-em').toLowerCase(), pw = (document.getElementById('sec-pw')||{}).value||'', pw2 = (document.getElementById('sec-pw2')||{}).value||'';
-  const nick = String((document.getElementById('sec-nick')||{}).value||'').trim().slice(0,40);
+  if(SEC.busy) return;
+  const g = staffGateEl(), root = (g && g.classList.contains('show') && g.querySelector('#sec-em')) ? g : document;
+  const val = id=>String((root.querySelector('#'+id)||{}).value||'');
+  const email = val('sec-em').trim().toLowerCase(), pw = val('sec-pw'), pw2 = val('sec-pw2'), nick = val('sec-nick').trim().slice(0,40);
   if(nick.length<2){ secSet('Enter a nickname (shown on screen)'); return; }
   if(!/^\S+@\S+\.\S+$/.test(email)){ secSet('Enter a real email (Gmail is fine)'); return; }
   if(!secStrong(pw)){ secSet('Password: at least 8 characters with letters and numbers'); return; } if(pw!==pw2){ secSet('The two passwords do not match'); return; }
@@ -22534,6 +22537,7 @@ staffGateRender = function(){
       if(!g0.querySelector('#sec-em')){
         g0.innerHTML = `<div class="sg-card"><div class="sg-lock">${icon('user',24,'var(--gold-light)')}</div><h2>Set up the owner</h2>
           <div class="sub">First time only. Create your admin email and password. After this, only you (and people you add) can open the admin panel.</div>
+          <div class="field"><label>Nickname (shown on screen)</label><input id="sec-nick" maxlength="40" autocomplete="nickname" placeholder="e.g. Ziyauddin" value="${escapeHtml(nickGet())}"></div>
           <div class="field"><label>Email (Gmail)</label><input id="sec-em" type="email" autocomplete="username"></div>
           <div class="field"><label>Password</label><input id="sec-pw" type="password" autocomplete="new-password" placeholder="8+ characters, letters and numbers"></div>
           <div class="field"><label>Repeat password</label><input id="sec-pw2" type="password" autocomplete="new-password"></div>
