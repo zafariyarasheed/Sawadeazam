@@ -22492,6 +22492,19 @@ staffGateRender = function(){
       }
       return;
     }
+    if(g0 && g0.classList.contains('show') && !g0.dataset.sec && FB.on && FB.net && FB.net.uid && secAdminDoc() && !FB.staff){
+      if(!g0.querySelector('#own-em')){
+        let em = ''; try{ em = localStorage.getItem('dc:adm-email')||''; }catch(e){}
+        g0.innerHTML = `<div class="sg-card"><div class="sg-lock">${icon('user',24,'var(--gold-light)')}</div><h2>Admin login</h2>
+          <div class="sub">Enter your admin email and password.</div>
+          <div class="field"><label>Email</label><input id="own-em" type="email" autocomplete="username" value="${escapeHtml(em)}"></div>
+          <div class="field"><label>Password</label><input id="own-pw" type="password" autocomplete="current-password"></div>
+          <div class="sg-err" id="own-err"></div>
+          <button class="btn-primary sg-btn" onclick="ownRestore()">Login</button>
+          <button class="sg-x" onclick="closeStaffGate()">Cancel</button></div>`;
+      }
+      return;
+    }
   }catch(e){}
   _staffGateRender.apply(this, arguments);
   try{
