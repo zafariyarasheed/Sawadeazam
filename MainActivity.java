@@ -256,6 +256,16 @@ public class MainActivity extends BridgeActivity {
     }
 
     @JavascriptInterface
+    public void openWeb(final String url, final String title) {
+      if (url == null || !url.startsWith("https://")) return;
+      runOnUiThread(new Runnable() {
+        public void run() {
+          startActivity(new Intent(MainActivity.this, WebActivity.class).putExtra("url", url).putExtra("title", title));
+        }
+      });
+    }
+
+    @JavascriptInterface
     public boolean compassStart() {
       return cStart();
     }

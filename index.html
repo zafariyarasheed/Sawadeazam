@@ -7653,12 +7653,12 @@ function screenFitrana(){
 
 /* ---- Qurbani ---- */
 let tkQb = { animal:'goat', price:'', shares:7 };
-const TK_QB = { goat:['Goat / Sheep / Ram',1,'1 year or more (a sheep that looks a year old and is at least 6 months is also accepted in Hanafi fiqh).'], cow:['Cow / Buffalo / Bull',7,'2 years or more. Up to 7 people can share one animal.'], camel:['Camel',7,'5 years or more. Up to 7 people can share one animal.'] };
+const TK_QB = { goat:['Goat / Sheep / Ram',1,'1 year or more (a sheep that looks a year old and is at least 6 months is also accepted in Hanafi fiqh).'], cow:['Buffalo / big animal',7,'2 years or more. Up to 7 people can share one animal.'], camel:['Camel',7,'5 years or more. Up to 7 people can share one animal.'] };
 function tkQbSet(k,v){ tkQb[k] = v; if(k==='animal') tkQb.shares = TK_QB[v][1]; renderApp(); }
 function screenQurbani(){
   const a = TK_QB[tkQb.animal], price = parseFloat(tkQb.price)||0, sh = Math.max(1, Math.min(a[1], parseInt(tkQb.shares,10)||1));
   return tkPage('Qurbani', `<div style="${TK_CARD}">
-    ${tkSeg([['goat','Goat/Sheep'],['cow','Cow'],['camel','Camel']], tkQb.animal, 'tkQbSetAnimal')}
+    ${tkSeg([['goat','Goat/Sheep'],['cow','Buffalo'],['camel','Camel']], tkQb.animal, 'tkQbSetAnimal')}
     <div style="font-size:12.5px;color:var(--muted);line-height:1.6;">Minimum age: ${a[2]}</div>
     <span style="${TK_LBL}">PRICE OF THE ANIMAL (\u20B9)</span><input type="number" min="0" value="${tkQb.price}" onchange="tkQbSet('price',this.value)" style="${TK_IN}">
     ${a[1]>1?`<span style="${TK_LBL}">NUMBER OF SHARES (MAX ${a[1]})</span><input type="number" min="1" max="${a[1]}" value="${sh}" onchange="tkQbSet('shares',this.value)" style="${TK_IN}">`:''}
@@ -15496,7 +15496,7 @@ const ROWS = [
 ["Barley — 3.266 kg","जौ — 3.266 किलो","جو — 3.266 کلو"],["Dates / raisins — 3.266 kg","खजूर / किशमिश — 3.266 किलो","کھجور / کشمش — 3.266 کلو"],
 ["PRICE PER KG (₹, from your local market)","प्रति किलो भाव (₹, अपने यहाँ के बाज़ार से)","فی کلو قیمت (₹، اپنے یہاں کے بازار سے)"],["per person","प्रति व्यक्ति","فی کس"],["total","कुल","کل"],
 ["Fitrana is due on every Muslim who owns nisab, for himself and his dependants, and is paid before the Eid prayer. Quantities follow the Hanafi view; ask your local ulama about your own situation.","फ़ितरा हर उस मुसलमान पर वाजिब है जो निसाब का मालिक हो — अपनी और अपने ज़ेर-ए-परवरिश लोगों की तरफ़ से — और ईद की नमाज़ से पहले अदा किया जाता है। मिक़दार हनफ़ी मसलक के मुताबिक़ है; अपनी सूरत के लिए अपने यहाँ के उलमा से पूछें।","فطرانہ ہر اس مسلمان پر واجب ہے جو نصاب کا مالک ہو — اپنی اور اپنے زیرِ کفالت لوگوں کی طرف سے — اور عید کی نماز سے پہلے ادا کیا جاتا ہے۔ مقدار حنفی مسلک کے مطابق ہے؛ اپنی صورت کے لیے اپنے یہاں کے علماء سے پوچھیں۔"],
-["Goat/Sheep","बकरा / भेड़","بکرا / بھیڑ"],["Cow","गाय","گائے"],["Camel","ऊँट","اونٹ"],
+["Goat/Sheep","बकरा / भेड़","بکرا / بھیڑ"],["Buffalo","भैंस","بھینس"],["Camel","ऊँट","اونٹ"],
 ["Minimum age: 1 year or more (a sheep that looks a year old and is at least 6 months is also accepted in Hanafi fiqh).","कम से कम उम्र: 1 साल या ज़्यादा (हनफ़ी फ़िक़्ह में ऐसी भेड़ भी चलती है जो साल भर की दिखे और कम से कम 6 महीने की हो)।","کم از کم عمر: 1 سال یا زیادہ (حنفی فقہ میں ایسی بھیڑ بھی چلتی ہے جو سال بھر کی لگے اور کم از کم 6 ماہ کی ہو)۔"],
 ["PRICE OF THE ANIMAL (₹)","जानवर की क़ीमत (₹)","جانور کی قیمت (₹)"],["per share","प्रति हिस्सा","فی حصہ"],["Reminders","याददिहानी","یاد دہانی"],
 ["• Days of Qurbani: 10, 11 and 12 Dhul Hijjah.","• क़ुर्बानी के दिन: 10, 11 और 12 ज़िल-हिज्जा।","• قربانی کے دن: 10، 11 اور 12 ذوالحجہ۔"],
@@ -22662,6 +22662,85 @@ rtcHostStop = async function(){ const r = await _rtcHostStop.apply(this, argumen
 @keyframes mistDrift{ from{ transform:translateX(-18px); } to{ transform:translateX(18px); } }
 .sp2-name{ margin-top:18px !important; position:relative; z-index:5; }
 `; document.head.appendChild(st); })();
+</script>
+<script>
+/* ===== Web games & links: admin adds a link, it shows on Home and opens inside the app ===== */
+(function(){
+  const list = ()=>Array.isArray(DATA.settings && DATA.settings.webApps) ? DATA.settings.webApps : [];
+  const okUrl = u=>{ try{ const x = new URL(u); return x.protocol==='https:' && x.origin!==location.origin; }catch(e){ return false; } };
+
+  const home0 = screenHome;
+  screenHome = function(){
+    const h = home0.apply(this, arguments), items = list().filter(a=>okUrl(a.url));
+    if(!items.length || typeof h!=='string') return h;
+    const sec = `<div class="section-title">Games &amp; Apps</div><div class="qgrid" style="padding-top:6px;"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">${items.map(a=>
+      `<button class="catcard" onclick="webOpen('${escapeHtml(a.id)}')"><div class="ci" style="background:linear-gradient(150deg, var(--gold), var(--forest-deep));font-size:20px;">${escapeHtml(a.icon||'\u{1F3AE}')}</div><div class="name">${escapeHtml(a.name)}</div></button>`).join('')}</div></div>`;
+    const mark = '<div class="section-title">More</div>';
+    return h.indexOf(mark)>=0 ? h.replace(mark, ()=>sec+mark) : h + sec;
+  };
+
+  window.webClose = function(){ const o = document.getElementById('webview-box'); if(o) o.remove(); };
+  window.addEventListener('popstate', webClose);
+  window.webOpen = function(id){
+    const a = list().find(x=>x.id===id); if(!a || !okUrl(a.url)) return;
+    if(window.SawadNative){
+      if(SawadNative.openWeb) SawadNative.openWeb(a.url, a.name); else showToast('Please update the app to open this');
+      return;
+    }
+    webClose();
+    const o = document.createElement('div'); o.id = 'webview-box';
+    o.style.cssText = 'position:fixed;inset:0;z-index:600;display:flex;flex-direction:column;background:#0B231D;padding-top:env(safe-area-inset-top);';
+    o.innerHTML = `<div style="display:flex;align-items:center;gap:12px;padding:10px 14px;color:#F3DFAA;"><button aria-label="Back" onclick="history.back()" style="background:none;border:none;color:inherit;font-size:24px;cursor:pointer;">\u2190</button><b>${escapeHtml(a.name)}</b></div>
+      <iframe src="${escapeHtml(a.url)}" title="${escapeHtml(a.name)}" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-orientation-lock" allow="autoplay; fullscreen; gyroscope; accelerometer" style="flex:1;border:0;width:100%;background:#fff;"></iframe>`;
+    document.body.appendChild(o); history.pushState({web:1}, '');
+  };
+
+  /* admin page */
+  let editing = '';
+  function adminHtml(){
+    const cur = list().find(a=>a.id===editing) || {};
+    const field = (id,label,ph,val,extra)=>`<div class="field"><label>${label}</label><input id="${id}" placeholder="${ph}" value="${escapeHtml(val||'')}" ${extra||''}></div>`;
+    return `<div class="admin-header"><h2>Web games &amp; links</h2></div>
+      <div style="max-width:520px;">
+        <p style="font-size:13px;color:var(--muted);line-height:1.6;">Add a link and it shows on Home under "Games &amp; Apps". It opens inside the app without an address bar.</p>
+        ${field('wa-name','Name','e.g. Umrah Game',cur.name,'maxlength="30"')}
+        ${field('wa-url','Link (https)','https://...',cur.url,'type="url"')}
+        ${field('wa-icon','Icon (emoji, optional)','\u{1F54B}',cur.icon,'maxlength="4"')}
+        <button class="btn-primary" onclick="webAdd()">${cur.id?'Save changes':'Add to app'}</button>${cur.id?' <button class="btn-ghost" onclick="webEdit(\'\')">Cancel</button>':''}
+        <table class="admin-table" style="margin-top:16px;"><tr><th>Name</th><th></th></tr>
+          ${list().map(a=>`<tr><td>${escapeHtml(a.icon||'\u{1F3AE}')} ${escapeHtml(a.name)}</td><td><div class="row-actions"><button onclick="webOpen('${escapeHtml(a.id)}')">Open</button><button onclick="webUp('${escapeHtml(a.id)}')" aria-label="Move up">\u2191</button><button onclick="webEdit('${escapeHtml(a.id)}')" aria-label="Edit">${icon('edit',15)}</button><button onclick="webRemove('${escapeHtml(a.id)}')" aria-label="Delete">${icon('trash',15)}</button></div></td></tr>`).join('')}
+        </table>
+      </div>`;
+  }
+  const save = (items, msg)=>{ DATA.settings.webApps = items; persistData(); renderAdmin(); renderApp(); showToast(msg); };
+  window.webAdd = function(){
+    const v = id=>String((document.getElementById(id)||{}).value||'').trim();
+    const name = v('wa-name'); let url = v('wa-url');
+    if(url && !/^[a-z]+:/i.test(url)) url = 'https://' + url;
+    if(!name){ showToast('Write a name'); return; }
+    if(!okUrl(url)){ showToast('Enter a full https link'); return; }
+    const item = { id:editing || 'w'+Date.now(), name, url, icon:v('wa-icon') }, was = editing;
+    editing = '';
+    save(was && list().some(a=>a.id===was) ? list().map(a=>a.id===was ? item : a) : list().concat(item), was ? 'Saved' : 'Added');
+  };
+  window.webEdit = function(id){ editing = id; renderAdmin(); };
+  window.webUp = function(id){
+    const items = list().slice(), n = items.findIndex(a=>a.id===id); if(n<1) return;
+    [items[n-1], items[n]] = [items[n], items[n-1]]; save(items, 'Moved');
+  };
+  window.webRemove = function(id){ if(confirm('Remove this from the app?')) save(list().filter(a=>a.id!==id), 'Removed'); };
+
+  const i = ADMIN_NAV.findIndex(n=>n.id==='vault');
+  ADMIN_NAV.splice(i<0 ? ADMIN_NAV.length : i, 0, { id:'webapps', label:'Web games &amp; links', ic:'grid' });
+  const admin0 = renderAdmin;
+  renderAdmin = function(){
+    const r = admin0.apply(this, arguments);
+    const m = document.getElementById('admin-main');
+    if(m && adminSection==='webapps' && !(typeof secxLocked==='function' && secxLocked())) m.innerHTML = `<div class="screen-anim">${adminHtml()}</div>`;
+    return r;
+  };
+  try{ renderApp(); }catch(e){}
+})();
 </script>
 </body>
 </html>
