@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
-    paths: [ 'index.html', 'manifest.webmanifest', 'sw.js', 'icon-*.png', 'azaan.mp3', 'assets/*', 'qa/*', 'azaan*.mp3', 'welcome.mp3', '.github/workflows/build-apk.yml', 'signing.gradle', 'MainActivity.java', 'Azaan*.java' ]
+    paths: [ 'index.html', 'manifest.webmanifest', 'sw.js', 'icon-*.png', 'azaan.mp3', 'assets/*', 'qa/*', 'azaan*.mp3', 'welcome.mp3', '.github/workflows/build-apk.yml', 'signing.gradle', 'MainActivity.java', 'Azaan*.java', 'WebActivity.java' ]
 permissions:
   contents: write
 jobs:
@@ -63,12 +63,12 @@ jobs:
           npx capacitor-assets generate --android --iconBackgroundColor '#0B231D' --splashBackgroundColor '#0B231D' || echo "icon step skipped"
           sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n    <application#' android/app/src/main/AndroidManifest.xml
           # azaan that plays with the app closed: service + alarm receiver + boot receiver
-          sed -i 's#</application>#    <service android:name=".AzaanService" android:exported="false" android:foregroundServiceType="mediaPlayback" />\n    <receiver android:name=".AzaanReceiver" android:exported="false" />\n    <receiver android:name=".AzaanBootReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.QUICKBOOT_POWERON" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter></receiver>\n  </application>#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#</application>#    <activity android:name=".WebActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" android:theme="@android:style/Theme.Material.NoActionBar" />\n    <service android:name=".AzaanService" android:exported="false" android:foregroundServiceType="mediaPlayback" />\n    <receiver android:name=".AzaanReceiver" android:exported="false" />\n    <receiver android:name=".AzaanBootReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.QUICKBOOT_POWERON" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter></receiver>\n  </application>#' android/app/src/main/AndroidManifest.xml
           grep -c 'AzaanService' android/app/src/main/AndroidManifest.xml
           test -f android/app/src/main/res/raw/azaan.mp3 || echo "WARNING: azaan.mp3 missing, the phone default alarm tone will play"
           sed -i "s/versionCode 1/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"1.0\"/versionName \"2.${GITHUB_RUN_NUMBER}\"/" android/app/build.gradle
           cat "$GITHUB_WORKSPACE"/signing.gradle >> android/app/build.gradle
-          for f in MainActivity AzaanScheduler AzaanReceiver AzaanService AzaanBootReceiver; do cp "$GITHUB_WORKSPACE/$f.java" android/app/src/main/java/com/sawadeazam/app/$f.java; done
+          for f in MainActivity WebActivity AzaanScheduler AzaanReceiver AzaanService AzaanBootReceiver; do cp "$GITHUB_WORKSPACE/$f.java" android/app/src/main/java/com/sawadeazam/app/$f.java; done
           npx cap sync android
       - name: Build signed APK
         run: |
