@@ -266,6 +266,18 @@ public class MainActivity extends BridgeActivity {
     }
 
     @JavascriptInterface
+    public void shareText(final String text) {
+      runOnUiThread(new Runnable() {
+        public void run() {
+          try {
+            Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+            startActivity(Intent.createChooser(i, "Share"));
+          } catch (Exception e) { }
+        }
+      });
+    }
+
+    @JavascriptInterface
     public boolean compassStart() {
       return cStart();
     }

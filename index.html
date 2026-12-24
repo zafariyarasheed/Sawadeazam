@@ -7506,7 +7506,7 @@ function screenHome(){
       </div>
       <button class="qh-banner" onclick="openScreen('qarz')"><span class="qh-bi">${icon('heart',22,'#fff')}</span><span class="qh-bt"><b>Sawab Bank</b><small>Interest-free loans · give or borrow</small></span>${icon('chevronRight',20,'#F3D98B')}</button>
       <button class="qh-banner ab-banner" onclick="openScreen('abooks')"><span class="qh-bi">${icon('volume',22,'#fff')}</span><span class="qh-bt"><b>Audio Books</b><small>Scan QR in your book and listen</small></span>${icon('chevronRight',20,'#F3D98B')}</button>
-      <button class="qh-banner invite-banner" onclick="openScreen('invite')"><span class="qh-bi">${icon('users',22,'#fff')}</span><span class="qh-bt"><b>Invite &amp; Win</b><small>Share the app · see who is on top</small></span>${icon('chevronRight',20,'#F3D98B')}</button>
+      <button class="qh-banner invite-banner" onclick="openScreen('invite')"><span class="qh-bi">${icon('users',22,'#fff')}</span><span class="qh-bt"><b>Share &amp; Win Sawab</b><small>Share the app · see who is on top</small></span>${icon('chevronRight',20,'#F3D98B')}</button>
     </div>
 
     <div class="section-title">More</div>
@@ -18396,7 +18396,7 @@ async function rfRename(){
 }
 function rfBadge(j){ let cur = null, nxt = RF_BADGES[0]; RF_BADGES.forEach((b,i)=>{ if(j>=b[0]){ cur = b; nxt = RF_BADGES[i+1]||null; } }); return { cur, nxt }; }
 function screenInvite(){
-  const head = `<div class="topbar"><button class="iconbtn" onclick="goHome()">${icon('chevronLeft',22)}</button><h1>Invite &amp; Win</h1><div style="width:22px;"></div></div>`;
+  const head = `<div class="topbar"><button class="iconbtn" onclick="goHome()">${icon('chevronLeft',22)}</button><h1>Share &amp; Win Sawab</h1><div style="width:22px;"></div></div>`;
   const live = acctOn(), me = (RF.rows||[]).find(r=>ACCT.user && r.code===rfCode()) || { shares:0, opens:0, joined:0 };
   const bd = rfBadge(me.joined), prize = (DATA.settings||{}).refPrize || '';
   let rows = live ? rfSorted() : RF_DEMO.map((r,i)=>({ code:'x'+i, name:r[0], joined:r[1], opens:r[2], shares:r[3] }));
@@ -19139,7 +19139,7 @@ const R=[
 ["I WANT TO FINISH IN (DAYS)","मैं इतने दिन में ख़तम करना चाहता हूँ","میں اتنے دن میں ختم کرنا چاہتا ہوں"],["pages / day","सफ़्हे / दिन","صفحات / دن"],["juz / day","पारे / दिन","پارے / دن"],
 ["Based on a 604-page Mushaf (30 juz). Page numbers will differ in 15-line or 16-line Indo-Pak copies.","604 सफ़्हों के मुस्हफ़ (30 पारे) के हिसाब से। 15 या 16 सतर वाले हिंद-पाक नुस्ख़ों में सफ़्हा नंबर अलग होंगे।","604 صفحات کے مصحف (30 پارے) کے حساب سے۔ 15 یا 16 سطر والے ہند و پاک نسخوں میں صفحہ نمبر مختلف ہوں گے۔"],
 ["My khatam","मेरा ख़तम","میرا ختم"],["Read about","लगभग पढ़ें","تقریباً پڑھیں"],["+1 page","+1 सफ़्हा","+1 صفحہ"],["+1 juz","+1 पारा","+1 پارہ"],["I AM ON PAGE","मैं इस सफ़्हे पर हूँ","میں اس صفحے پر ہوں"],["Stop / start over","रोकें / दोबारा शुरू करें","روکیں / دوبارہ شروع کریں"],
-["Invite & Win","इनवाइट करें और जीतें","دعوت دیں اور جیتیں"],
+["Share & Win Sawab","शेयर करें और सवाब पाएँ","شیئر کریں اور ثواب پائیں"],
 ["Preview: sample names. The real leaderboard starts as soon as the admin connects Firebase.","प्रीव्यू: नमूने के नाम। असली लीडरबोर्ड एडमिन के Firebase जोड़ते ही शुरू होगा।","پری ویو: نمونے کے نام۔ اصل لیڈر بورڈ ایڈمن کے Firebase جوڑتے ہی شروع ہوگا۔"],
 ["Your invites","आपके इनवाइट","آپ کی دعوتیں"],["Shares","शेयर","شیئر"],["Installs via link","लिंक से इंस्टॉल","لنک سے انسٹال"],["Joined","शामिल हुए","شامل ہوئے"],
 ["No badge yet","अभी कोई बैज नहीं","ابھی کوئی بیج نہیں"],["Sign in to get my link","लिंक पाने के लिए साइन इन करें","لنک پانے کے لیے سائن اِن کریں"],["Leaderboard","लीडरबोर्ड","لیڈر بورڈ"],["Installs","इंस्टॉल","انسٹال"],
@@ -22737,6 +22737,151 @@ rtcHostStop = async function(){ const r = await _rtcHostStop.apply(this, argumen
     const r = admin0.apply(this, arguments);
     const m = document.getElementById('admin-main');
     if(m && adminSection==='webapps' && !(typeof secxLocked==='function' && secxLocked())) m.innerHTML = `<div class="screen-anim">${adminHtml()}</div>`;
+    return r;
+  };
+  try{ renderApp(); }catch(e){}
+})();
+</script>
+<script>
+/* ===== Product share: the app link always goes with it and opens that product ===== */
+(function(){
+  shopShare = function(id){
+    const p = shopFind(id); if(!p) return;
+    const base = appShareUrl();
+    if(!base) showToast('App link is not set yet (Admin → Firebase → Share link)');
+    let link = '';
+    if(base){ try{ const u = new URL(base); if(!/\.apk$/i.test(u.pathname)) u.searchParams.set('product', p.id); link = u.href; }catch(e){ link = base; } }
+    const text = p.name+' \u2014 '+shopMoney(p.price)+' at '+shopCfg().name+(link ? '\n'+link : '');
+    if(window.SawadNative && SawadNative.shareText){ SawadNative.shareText(text); return; }
+    if(navigator.share){ navigator.share({ title:p.name, text }).catch(()=>{}); return; }
+    shareOpenUrl('https://wa.me/?text='+encodeURIComponent(text));
+  };
+  const want = new URLSearchParams(location.search).get('product');
+  if(want){
+    let n = 0; const t = setInterval(()=>{
+      if(shopFind(want)){ clearInterval(t); openProduct(want); }
+      else if(++n > 40) clearInterval(t);
+    }, 500);
+  }
+})();
+
+/* ===== Hijri date set by the admin: whole country, a state, or a city ===== */
+(function(){
+  const AR = ['محرم','صفر','ربيع الأول','ربيع الآخر','جمادى الأولى','جمادى الآخرة','رجب','شعبان','رمضان','شوال','ذو القعدة','ذو الحجة'];
+  const cfg = ()=>{ const h = (DATA.settings||{}).hijri || {}; return { def:h.def, states:h.states||{}, cities:h.cities||{} }; };
+  const has = v=>typeof v==='number' && v>=-2 && v<=2;
+  const low = v=>String(v||'').trim().toLowerCase();
+  function place(){
+    try{ const p = JSON.parse(p2pLs('dc:hjplace')||'null'); if(p && p.state) return p; }catch(e){}
+    const c = low(userLocation && userLocation.city);
+    if(c) for(const st in IN_GEO){
+      if(low(st)===c) return { state:st, city:'' };
+      const hit = IN_GEO[st].find(x=>low(x)===c); if(hit) return { state:st, city:hit };
+    }
+    /* a city the admin typed that is not in the built-in list */
+    const key = c && Object.keys(cfg().cities).find(k=>low(k.split('|')[1])===c);
+    return key ? { state:key.split('|')[0], city:key.split('|')[1] } : { state:'', city:'' };
+  }
+  function adminOff(){
+    const country = low(userLocation && userLocation.country);
+    if(country && country!=='india') return null;
+    const c = cfg(), p = place();
+    const key = Object.keys(c.cities).find(k=>low(k)===low(p.state+'|'+p.city));
+    if(p.city && key && has(c.cities[key])) return c.cities[key];
+    if(has(c.states[p.state])) return c.states[p.state];
+    return has(c.def) ? c.def : null;
+  }
+  const userOff = hjOffGet; let last = null;
+  hjOffGet = function(){
+    const a = adminOff(), v = a===null ? userOff() : a;
+    if(v!==last){ last = v; try{ _qzRam = null; }catch(e){} }
+    return v;
+  };
+  const shift = d=>new Date(d.getTime() - hjOffGet()*86400000);
+  const idH0 = idHijri; idHijri = d=>idH0(shift(d));
+  const qzH0 = qzHijri; qzHijri = d=>qzH0(shift(d));
+  /* screens that showed the online date now use the adjusted one */
+  const adjusted = ()=>adminOff()!==null || userOff()!==0;
+  function withDate(fn){
+    return function(){
+      if(!adjusted()) return fn.apply(this, arguments);
+      const keep = livePrayerData, h = hijriOf(new Date());
+      livePrayerData = Object.assign({}, keep, { hijri:{ day:h.d, month:{ en:HJ_MONTHS[h.m-1], ar:AR[h.m-1] }, year:h.y } });
+      try{ return fn.apply(this, arguments); } finally{ livePrayerData = keep; }
+    };
+  }
+  getHijriDisplay = withDate(getHijriDisplay);
+  getHijriPlain = withDate(getHijriPlain);
+  const conv0 = convertHijri;
+  convertHijri = function(){
+    const v = document.getElementById('hijri-date-input').value;
+    if(!v || !adjusted()) return conv0.apply(this, arguments);
+    const h = hijriOf(new Date(v+'T12:00:00'));
+    document.getElementById('hijri-result').textContent = `${h.d} ${HJ_MONTHS[h.m-1]} ${h.y} AH`;
+  };
+
+  /* user: choose own state and city */
+  const SEL = 'width:100%;padding:10px;border-radius:12px;border:1px solid var(--paper-line);background:var(--parchment);color:var(--ink);font-family:inherit;margin-top:6px;';
+  const opts = (arr, cur, first)=>`<option value="">${first}</option>`+arr.map(x=>`<option ${low(x)===low(cur)?'selected':''}>${escapeHtml(x)}</option>`).join('');
+  const citiesOf = st=>{ if(!st) return []; const extra = Object.keys(cfg().cities).filter(k=>k.split('|')[0]===st).map(k=>k.split('|')[1]); return Array.from(new Set((IN_GEO[st]||[]).concat(extra))).sort(); };
+  function picker(){
+    const p = place();
+    return `<div style="margin:0 16px 16px;padding:13px 14px;border-radius:14px;background:var(--paper);border:1px solid var(--paper-line);font-size:12.5px;"><b style="color:var(--forest);">Your state and city</b>
+      <select style="${SEL}" onchange="hjPlaceSet(this.value,'')">${opts(Object.keys(IN_GEO), p.state, 'Choose state')}</select>
+      ${p.state?`<select style="${SEL}" onchange="hjPlaceSet('${p.state}',this.value)">${opts(citiesOf(p.state), p.city, 'Choose city')}</select>`:''}</div>`;
+  }
+  window.hjPlaceSet = function(state, city){ p2pLs('dc:hjplace', JSON.stringify({ state, city })); renderApp(); };
+  const ctl0 = hjOffControl;
+  hjOffControl = function(){
+    if(adminOff()===null) return ctl0.apply(this, arguments);
+    return `<div style="margin:14px 16px 0;padding:13px 14px;border-radius:14px;background:rgba(199,154,75,.12);font-size:12.5px;"><b style="color:var(--forest);">Moon sighting</b><div style="color:var(--muted);margin-top:3px;">The date is set by the app admin for your area.</div></div>`;
+  };
+  const scr0 = withDate(screenHijri);
+  screenHijri = function(){
+    const h = scr0.apply(this, arguments), i = h.lastIndexOf('</div>');
+    return h.slice(0,i) + hjOffControl() + '<div style="height:10px"></div>' + picker() + h.slice(i);
+  };
+
+  /* admin page */
+  const form = { state:'', city:'' };
+  const label = v=>{ const h = (()=>{ const p = HJ_FMT.formatToParts(new Date(Date.now()-v*86400000)), g = t=>+p.find(x=>x.type===t).value; return { d:g('day'), m:g('month') }; })();
+    return `${h.d} ${HJ_MONTHS[h.m-1]} (${v===0?'same as Saudi':Math.abs(v)+' day'+(Math.abs(v)>1?'s':'')+(v>0?' after':' before')+' Saudi'})`; };
+  const offSel = (id, cur, none)=>`<select id="${id}" style="${SEL}"><option value="">${none}</option>${[-1,0,1,2].map(v=>`<option value="${v}" ${cur===v?'selected':''}>Today is ${label(v)}</option>`).join('')}</select>`;
+  function store(c, msg){ DATA.settings.hijri = c; persistData(); renderAdmin(); renderApp(); showToast(msg); }
+  const copy = ()=>{ const c = cfg(); return { def:has(c.def)?c.def:null, states:Object.assign({}, c.states), cities:Object.assign({}, c.cities) }; };
+  window.hjaPick = function(state, city){ form.state = state; form.city = city; renderAdmin(); };
+  window.hjaCountry = function(){ const v = document.getElementById('hja-def').value, c = copy(); c.def = v===''?null:+v; store(c, 'Saved for the whole country'); };
+  window.hjaArea = function(){
+    const v = document.getElementById('hja-off').value, typed = String((document.getElementById('hja-typed')||{}).value||'').trim().replace(/\|/g,'');
+    if(!form.state){ showToast('Choose a state'); return; }
+    if(v===''){ showToast('Choose the date'); return; }
+    const c = copy(), city = typed || form.city;
+    if(city) c.cities[form.state+'|'+city] = +v; else c.states[form.state] = +v;
+    form.city = ''; store(c, 'Saved for '+(city || form.state));
+  };
+  window.hjaDel = function(kind, i){ const c = copy(); delete c[kind][Object.keys(c[kind])[i]]; store(c, 'Removed'); };
+  function adminHtml(){
+    const c = cfg();
+    const rows = kind=>Object.keys(c[kind]).map((k,i)=>`<tr><td>${escapeHtml(k.split('|').reverse().join(', '))}</td><td>${label(c[kind][k])}</td><td><div class="row-actions"><button aria-label="Delete" onclick="hjaDel('${kind}',${i})">${icon('trash',15)}</button></div></td></tr>`).join('');
+    return `<div class="admin-header"><h2>Hijri date</h2></div><div style="max-width:520px;font-size:13px;">
+      <p style="color:var(--muted);line-height:1.6;">City setting wins over state, and state wins over country. Check this at the start of every Islamic month.</p>
+      <b>Whole country</b>${offSel('hja-def', c.def, 'Not set (each user chooses)')}
+      <button class="btn-primary" style="margin:8px 0 18px;" onclick="hjaCountry()">Save for country</button>
+      <div><b>One state or city</b></div>
+      <select style="${SEL}" onchange="hjaPick(this.value,'')">${opts(Object.keys(IN_GEO), form.state, 'Choose state')}</select>
+      <select style="${SEL}" onchange="hjaPick('${form.state}',this.value)">${opts(citiesOf(form.state), form.city, 'Whole state')}</select>
+      <input id="hja-typed" style="${SEL}" placeholder="City not in the list? Type it here" maxlength="40">
+      ${offSel('hja-off', null, 'Choose the date')}
+      <button class="btn-primary" style="margin-top:8px;" onclick="hjaArea()">Save for this area</button>
+      <table class="admin-table" style="margin-top:16px;"><tr><th>Area</th><th>Today</th><th></th></tr>${rows('states')}${rows('cities')}</table></div>`;
+  }
+  const i = ADMIN_NAV.findIndex(n=>n.id==='vault');
+  ADMIN_NAV.splice(i<0 ? ADMIN_NAV.length : i, 0, { id:'hijri', label:'Hijri date', ic:'calendar' });
+  const admin0 = renderAdmin;
+  renderAdmin = function(){
+    const r = admin0.apply(this, arguments);
+    const m = document.getElementById('admin-main');
+    if(m && adminSection==='hijri' && !(typeof secxLocked==='function' && secxLocked())) m.innerHTML = `<div class="screen-anim">${adminHtml()}</div>`;
     return r;
   };
   try{ renderApp(); }catch(e){}
