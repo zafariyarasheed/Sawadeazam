@@ -20595,7 +20595,7 @@ async function teamCreateAdmin(){
     const h = await teamHash(cu), o = {}; o[h] = { nick, at:Date.now() };
     await FB.db.collection('config').doc('app').set({ coAdm:o }, { merge:true });
     const em = teamEmails(); em[h] = email; try{ localStorage.setItem('dc:co-emails', JSON.stringify(em)); }catch(e){}
-    teamMsg('Done. Tell '+nick+': Settings → Staff login → sign in with '+email+' and the password you set. Keep your app open once so it can approve their phone.', true);
+    teamMsg('Done. Tell '+nick+': tap the app name 15 times → sign in with '+email+' and the password you set. Keep your app open once so it can approve their phone.', true);
     ['tm-em','tm-pw','tm-nm'].forEach(id=>{ const e = document.getElementById(id); if(e) e.value = ''; });
     try{ renderApp(); }catch(e){}
   }catch(e){ teamMsg(secFriendly(e)); }
@@ -20658,7 +20658,7 @@ function teamCardHtml(){
   return `<div class="fb-card" id="team-form"><h3>Admin team</h3>
     <div class="fb-note" style="margin:0 0 8px;">${native ? (ok ? '✓ This phone is remembered as the admin. After a reinstall the app recognises you by itself.' : 'Registering this phone as the admin… (open this page again in a few seconds)') : 'Open the Android app to have this phone remembered as the admin.'}</div>
     <div style="font-weight:700;font-size:13px;margin:8px 0 6px;">Add another admin</div>
-    <div class="fb-note" style="margin:0 0 6px;">You choose their Gmail and set their password. They sign in at Settings → Staff login and the admin panel opens on their phone.</div>
+    <div class="fb-note" style="margin:0 0 6px;">You choose their Gmail and set their password. On their phone they tap the app name 15 times, sign in, and the admin panel opens.</div>
     <input id="tm-nm" maxlength="30" placeholder="Their name" style="${inp}"><input id="tm-em" type="email" placeholder="Their Gmail" style="${inp}">
     <div style="display:flex;gap:6px;"><input id="tm-pw" type="password" placeholder="Password you set for them" style="${inp}flex:1;"><button class="btn-ghost" style="margin-bottom:6px;padding:0 12px;" onclick="teamGenPw()">Make</button></div>
     <div id="tm-msg" style="font-size:12px;min-height:16px;margin:2px 0 6px;line-height:1.5;"></div><button class="btn-primary" style="width:100%;" onclick="teamCreateAdmin()">Create admin</button>
@@ -22885,6 +22885,87 @@ rtcHostStop = async function(){ const r = await _rtcHostStop.apply(this, argumen
     return r;
   };
   try{ renderApp(); }catch(e){}
+})();
+</script>
+<script>
+/* ===== Staff and admin login stays hidden from ordinary users ===== */
+(function(){
+  const get = k=>{ try{ return localStorage.getItem(k)==='1'; }catch(e){ return false; } };
+  /* signed-in staff, the owner phone, or a phone where staff unlocked it */
+  const team = ()=>{ try{ return !!(FB.staff || secIsMasterDevice() || staffAllowed('admin') || get('dc:team-dev') || get('dc:staff-show')); }catch(e){ return false; } };
+  let taps = [];
+  function tap(){
+    const now = Date.now(), need = team() ? 5 : 15;
+    taps = taps.filter(t=>now-t<(need===5 ? 3000 : 10000)); taps.push(now);
+    if(taps.length<need) return;
+    taps = [];
+    try{ localStorage.setItem('dc:staff-show','1'); }catch(e){}
+    try{ closeSettings(); }catch(e){}
+    refreshAdmin().then(()=>_gate('admin'));
+  }
+  brandTap = tap; versionTap = tap;
+  const set0 = settingsHtml;
+  settingsHtml = function(){
+    const h = set0.apply(this, arguments);
+    if(team()) return h;
+    const t = document.createElement('template'); t.innerHTML = h;
+    t.content.querySelectorAll('.sd-sec').forEach(x=>{ if(x.querySelector('[onclick^="openStaffFromSettings"]')) x.remove(); });
+    return t.innerHTML;
+  };
+})();
+</script>
+<script>
+/* ===== Android APK fixes: share sheet, back button, outside website ===== */
+(function(){
+  if(window.SawadNative && SawadNative.shareText && !navigator.share){
+    navigator.share = function(d){
+      d = d || {}; const text = String(d.text || d.title || ''), url = String(d.url || '');
+      SawadNative.shareText(url && text.indexOf(url)<0 ? (text ? text+'\n' : '') + url : text);
+      return Promise.resolve();
+    };
+  }
+  /* remember visited screens so back goes one step, not always Home */
+  const stack = []; let last = null, going = false;
+  const snap = ()=>JSON.stringify([appTab, appScreen]);
+  const render0 = renderApp;
+  renderApp = function(){
+    const r = render0.apply(this, arguments), now = snap();
+    if(now!==last){
+      if(appScreen.name==='home' && appTab==='home') stack.length = 0;
+      else if(last && !going){ stack.push(last); if(stack.length>30) stack.shift(); }
+      last = now;
+    }
+    return r;
+  };
+  last = snap();
+  window.swBack = function(){
+    if(document.getElementById('webview-box')){ webClose(); return true; }
+    const g = staffGateEl(); if(g && g.classList.contains('show')){ closeStaffGate(); return true; }
+    const n = document.getElementById('nick-ask'); if(n){ nickAskSkip(); return true; }
+    const mo = document.getElementById('modal-overlay'); if(mo && mo.classList.contains('show')){ closeModal(); return true; }
+    const sd = document.getElementById('sd-scrim'); if(sd && sd.classList.contains('open')){ closeSettings(); return true; }
+    if(_staffView!=='app'){ showView('app'); return true; }
+    if(appScreen.name==='home' && appTab==='home') return false;
+    const prev = stack.pop();
+    going = true;
+    try{
+      if(prev){ const p = JSON.parse(prev); appTab = p[0]; appScreen = p[1]; renderApp(); }
+      else goHome();
+    } finally { going = false; }
+    return true;
+  };
+  /* an outside website must not sit inside the app page in the APK: open it in the separate screen */
+  if(window.SawadNative && SawadNative.openWeb){
+    const scr0 = screenFatawaWeb;
+    screenFatawaWeb = function(){
+      const t = document.createElement('template'); t.innerHTML = scr0.apply(this, arguments);
+      t.content.querySelectorAll('iframe').forEach(f=>{
+        const b = document.createElement('button'); b.className = 'btn-primary'; b.style.cssText = 'display:block;margin:40px auto;';
+        b.textContent = 'Open website'; b.setAttribute('onclick', `SawadNative.openWeb(${JSON.stringify(f.getAttribute('src'))},'Jamiatur Raza')`); f.replaceWith(b);
+      });
+      return t.innerHTML;
+    };
+  }
 })();
 </script>
 </body>

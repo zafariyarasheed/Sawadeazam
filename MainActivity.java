@@ -22,6 +22,17 @@ import java.util.ArrayList;
 public class MainActivity extends BridgeActivity {
   private static final int REQ = 4711;
 
+  /* Phone back button: close the open popup or screen; on Home put the app in the background (audio keeps playing). */
+  @Override
+  public void onBackPressed() {
+    getBridge().getWebView().evaluateJavascript("window.swBack ? window.swBack() : false", new android.webkit.ValueCallback<String>() {
+      @Override
+      public void onReceiveValue(String handled) {
+        if (!"true".equals(handled)) moveTaskToBack(true);
+      }
+    });
+  }
+
   @Override
   public void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
