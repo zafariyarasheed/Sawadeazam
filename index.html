@@ -23050,10 +23050,10 @@ function shvCard(v, w){
 }
 function shvRow(list, title){ return list.length ? `<div style="font-weight:800;color:var(--forest);margin:12px 0 8px;">${title}</div><div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:4px;">${list.map(v=>shvCard(v)).join('')}</div>` : ''; }
 const __shvShop = screenShop;
-screenShop = function(){ const h = __shvShop(), l = shvList(); return l.length ? h.replace('<div style="display:flex;gap:8px;"><input type="search"', m=>shvRow(l, l[0].live ? '\uD83D\uDD34 Live now & videos' : 'Videos')+m) : h; };
+screenShop = function(){ const h = __shvShop(), l = shvList().filter(v=>v.active!==false); return l.length ? h.replace('<div style="display:flex;gap:8px;"><input type="search"', m=>shvRow(l, l[0].live ? '\uD83D\uDD34 Live now & videos' : 'Videos')+m) : h; };
 const __shvProduct = screenProduct;
 screenProduct = function(){
-  const h = __shvProduct(), l = shvList().filter(v=>(v.pids||[]).indexOf(appScreen.id)>=0);
+  const h = __shvProduct(), l = shvList().filter(v=>v.active!==false && (v.pids||[]).indexOf(appScreen.id)>=0);
   return l.length ? h.replace(/(<div style="display:flex;gap:10px;margin-top:20px;">)/, m=>shvRow(l,'Watch video')+m) : h;
 };
 
@@ -23161,7 +23161,7 @@ function shvModal(id){
     <div class="field"><label>Link (YouTube, Facebook, Instagram, Vimeo or .mp4)</label><input id="shv-url" value="${v&&v.url?escapeHtml(v.url):''}" placeholder="https://..." style="${inp}"></div>
     <div class="field"><label>Or upload a recorded video (up to 15 MB)${v&&v.mkey?' \u2014 already uploaded':''}</label><input id="shv-file" type="file" accept="video/*"></div>
     <label style="${chk}"><input type="checkbox" id="shv-live" ${v&&v.live?'checked':''}> \uD83D\uDD34 This is LIVE now</label>
-    <label style="${chk}"><input type="checkbox" id="shv-on" ${!v||v.active!==false?'checked':''}> Show in shop</label>
+    <label style="${chk}"><input type="checkbox" id="shv-on" ${!v||v.active!==false?'checked':''}> Show in shop (Reels me har haal me dikhegi)</label>
     <div class="field"><label>Price in \u20B9 (0 = free for everyone)</label><input id="shv-price" type="number" min="0" value="${v&&v.price?v.price:0}" style="${inp}"></div>
     <div class="field"><label>Thumbnail photo (optional; needed for Facebook and paid videos)${v&&v.thumb?' \u2014 already added':''}</label><input id="shv-thumb" type="file" accept="image/*"></div>
     <div class="field"><label>Upcoming live: start time (optional, shows a countdown)</label><input id="shv-start" type="datetime-local" value="${shvLocal(v&&v.startAt)}" style="${inp}"></div>
@@ -23469,7 +23469,7 @@ setInterval(()=>{ try{
 function reelsOpen(){ const l = shvList(); if(!l.length){ showToast('No reels yet'); return; } shvPlay(l[0].id); }
 const __paidHome = screenHome;
 screenHome = function(){
-  const h = __paidHome.apply(this, arguments), l = shvList(); if(!l.length || (typeof featOffSafe==='function' && featOffSafe('shop'))) return h;
+  const h = __paidHome.apply(this, arguments), l = shvList(); if(!l.length) return h;
   const strip = `<div style="margin:12px 18px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><b style="color:var(--forest);font-size:15px;">\uD83C\uDFAC Reels</b><button onclick="reelsOpen()" style="border:0;background:none;color:var(--emerald);font-weight:800;font-size:12.5px;">See all \u203A</button></div>
     <div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:4px;">${l.slice(0,8).map(v=>shvCard(v,140)).join('')}</div></div>`;
   return h.indexOf('<!--cats-end-->')>=0 ? h.replace('<!--cats-end-->', m=>m+strip) : h.replace('<div class="scroll">', ()=>'<div class="scroll">'+strip);   // below all five category boxes
@@ -24188,7 +24188,7 @@ setInterval(()=>Object.keys(box()).forEach(send), 15000);
 
 /* demo reels stay after real ones until the admin switches them off */
 const demoOff=()=>!!((DATA && DATA.settings)||{}).reelDemoOff;
-shvList=function(){ return ((DATA && DATA.svideos)||[]).concat(demoOff()?[]:shvDemo()).filter(v=>v.active!==false).sort((a,b)=>((b.live?1:0)-(a.live?1:0)) || ((b.created||0)-(a.created||0))); };
+shvList=function(){ return ((DATA && DATA.svideos)||[]).concat(demoOff()?[]:shvDemo()).sort((a,b)=>((b.live?1:0)-(a.live?1:0)) || ((b.created||0)-(a.created||0))); };
 window.rlDemo=function(){ DATA.settings=Object.assign({}, DATA.settings, { reelDemoOff:!demoOff() }); persistData(); renderAdmin(); showToast(demoOff()?'Demo reels band':'Demo reels chalu'); };
 
 const list0=shvAdminHtml;
@@ -24266,6 +24266,340 @@ window.ckQr=function(id){   // made inside the app, so it works without loading 
 };
 try{ if(appScreen.name==='home' || appScreen.name==='classes') renderApp(); }catch(e){}
 })();
+</script>
+<script>
+/* ===== Articles (Aqaid, Masail, History...): video + audio, search, filters, share, text size, listen ===== */
+let amList = [], amOld = [], amSession = 0, amBlobs = [];
+const AM_AUDIO = /\.(mp3|m4a|aac|wav|oga|ogg|opus)(\?|#|$)/i;
+
+function amSrc(u){
+  u = String(u||'').trim(); if(!/^https:\/\/\S+$/i.test(u)) return null;
+  if(AM_AUDIO.test(u)) return { kind:'audio', src:u };
+  const d = /^https:\/\/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([\w-]{20,})/i.exec(u);
+  if(d) return { kind:'drive', src:'https://drive.google.com/file/d/'+d[1]+'/preview' };
+  const e = shvSrc(u); if(!e) return null;
+  if(e.kind==='youtube') e.tall = /\/shorts\//i.test(u);
+  if(e.kind==='facebook') e.tall = /\/(reel|share\/r)\//i.test(u);
+  if(e.kind==='instagram') e.tall = true;
+  return e;
+}
+const AM_NAME = { youtube:'YouTube', facebook:'Facebook', instagram:'Instagram', vimeo:'Vimeo', drive:'Google Drive', video:'Video', audio:'Audio', web:'Link' };
+function amKind(m){ if(m.key) return m.audio ? 'audio' : 'video'; const e = amSrc(m.url); return !e ? '' : (e.kind==='audio' ? 'audio' : (e.kind==='web' ? 'web' : 'video')); }
+function amHas(a, kind){ return (a.media||[]).some(m=>amKind(m)===kind); }
+function amBadges(a){
+  return (amHas(a,'video')?'<span class="tag">\u25B6 Video</span>':'') + (amHas(a,'audio')?'<span class="tag">\uD83C\uDFA7 Audio</span>':'');
+}
+function amCanUpload(){ return !FB.on || shvAdmin(); }
+
+/* ---------- editor ---------- */
+function amRender(){
+  const el = document.getElementById('ma-media-list'); if(!el) return;
+  el.innerHTML = amList.map((m,i)=>`<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;padding:8px;background:var(--paper);border:1px solid var(--paper-line);border-radius:10px;">
+    <span style="font-size:11px;font-weight:800;color:var(--emerald);flex:none;">${m.file?'New file':m.key?'File':escapeHtml(AM_NAME[(amSrc(m.url)||{}).kind]||'Link')}</span>
+    <input value="${escapeHtml(m.title||'')}" placeholder="Title (optional)" oninput="amList[${i}].title=this.value" style="flex:1;min-width:0;border:1px solid var(--paper-line);border-radius:6px;padding:6px 8px;font-size:12px;background:var(--parchment);color:var(--ink);">
+    <button type="button" onclick="amMove(${i})" aria-label="Move up" style="border:none;background:none;cursor:pointer;color:var(--muted);">\u2191</button>
+    <button type="button" onclick="amList.splice(${i},1);amRender()" aria-label="Remove" style="border:none;background:none;color:var(--ruby);cursor:pointer;">${icon('trash',15)}</button></div>`).join('')
+    || '<div style="font-size:11px;color:var(--muted);margin-bottom:6px;">No video or audio added yet.</div>';
+}
+function amMove(i){ if(i>0){ amList.splice(i-1,0,amList.splice(i,1)[0]); amRender(); } }
+function amAddLink(){
+  const inp = document.getElementById('ma-media-url'); if(!inp) return true;
+  let u = inp.value.trim(); if(!u) return true;
+  const found = u.match(/https?:\/\/\S+/); if(found) u = found[0];   // shared text often has words around the link
+  u = u.replace(/^http:\/\//i,'https://'); if(!/^https:/i.test(u)) u = 'https://'+u;
+  if(!amSrc(u)){ showToast('This link is not valid'); return false; }
+  amList.push({ id:'md-'+Date.now().toString(36)+amList.length, url:u, title:'' }); inp.value = ''; amRender(); return true;
+}
+function amPickFile(inp){
+  const f = inp.files[0]; inp.value = ''; if(!f) return;
+  if(!/^(audio|video)\//.test(f.type)){ showToast('Choose a video or audio file'); return; }
+  if(f.size>SHV_MAX){ showToast('File is bigger than 15 MB. Upload it to YouTube and paste the link.'); return; }
+  amList.push({ id:'md-'+Date.now().toString(36)+amList.length, file:f, audio:/^audio/.test(f.type), title:f.name.replace(/\.[^.]+$/,'') }); amRender();
+}
+function amEditorHtml(){ return `<div class="field"><label>Video / Audio</label><div id="ma-media-list"></div>
+    <div style="display:flex;gap:8px;"><input id="ma-media-url" placeholder="Paste YouTube / Facebook link" style="flex:1;min-width:0;"><button type="button" class="btn-ghost" onclick="amAddLink()">Add</button></div>
+    ${amCanUpload() ? '<div style="font-size:11px;color:var(--muted);margin:8px 0 4px;">Or upload a video / audio file (up to 15 MB)</div><input type="file" accept="video/*,audio/*" onchange="amPickFile(this)">' : '<div style="font-size:11px;color:var(--muted);margin-top:6px;">File upload is for the admin only. Paste a link instead.</div>'}
+    <div style="font-size:10.5px;color:var(--muted);margin-top:4px;">YouTube, Shorts, Facebook video/reel, Instagram, Vimeo, Google Drive, .mp4 and .mp3 links.${FB.on?'':' Uploaded files stay on this phone only until Firebase is set up.'}</div>
+    <div id="ma-media-prog" style="font-size:13px;font-weight:700;color:var(--emerald);margin-top:6px;"></div></div>`; }
+const __amModal = openArticleModal;
+openArticleModal = function(id, lockScholarId){
+  __amModal.apply(this, arguments);
+  const a = id ? DATA.articles.find(x=>x.id===id) : null, body = document.getElementById('ma-body'); if(!body) return;
+  amSession++; amOld = (a && a.media) || []; amList = amOld.map(m=>Object.assign({}, m));
+  body.closest('.field').insertAdjacentHTML('afterend', amEditorHtml());
+  amRender();
+};
+function amDrop(m){ if(!m.key) return; (FB.on ? mediaDel(m.key) : azDel('m:'+m.key)).catch(()=>{}); }
+let amSaving = false;
+const __amSave = saveArticle;
+/* uploads the newly picked files; returns false when it failed or the editor was closed */
+async function amUpload(list){
+  const session = amSession, added = [];
+  const open = ()=>session===amSession && document.getElementById('modal-overlay').classList.contains('show');
+  amSaving = true;
+  try{
+    for(const m of list){
+      if(!m.file) continue;
+      const value = await new Promise((res,rej)=>{ const r = new FileReader(); r.onload = ()=>res(r.result); r.onerror = rej; r.readAsDataURL(m.file); });
+      const key = 'art-'+m.id+'-'+Date.now().toString(36);
+      added.push({ key });
+      await shvUpload(key, value, pc=>{ const el = document.getElementById('ma-media-prog'); if(el) el.textContent = 'Uploading '+pc+'%'; });
+      m.key = key; delete m.file;
+      if(!open()) break;
+    }
+  }catch(e){ added.forEach(amDrop); amSaving = false; showToast('Upload failed. Check internet and try again.'); return false; }
+  amSaving = false;
+  if(!open()){ added.forEach(amDrop); return false; }
+  return true;
+}
+saveArticle = async function(id, lockScholarId){
+  if(amSaving || !document.getElementById('ma-media-url')) return amSaving ? undefined : __amSave(id, lockScholarId);
+  if(!document.getElementById('ma-title').value.trim()){ showToast('Enter a title'); return; }
+  if(!amAddLink()) return;
+  const list = amList.slice(), old = amOld;
+  if(!await amUpload(list)) return;
+  __amSave(id, lockScholarId);
+  const a = id ? DATA.articles.find(x=>x.id===id) : DATA.articles[DATA.articles.length-1]; if(!a) return;
+  a.media = list;
+  old.filter(o=>o.key && !list.some(m=>m.key===o.key)).forEach(amDrop);
+  persistData(); renderAdmin(); renderApp(); if(scholarSession) renderScholarView();
+};
+const __amDel = deleteArticle;
+deleteArticle = function(id){
+  const a = DATA.articles.find(x=>x.id===id);
+  if(!a || !confirm('Delete this article?')) return;
+  (a.media||[]).forEach(amDrop);
+  __amDel(id); if(scholarSession) renderScholarView();
+};
+const __amKeys = poolMediaKeys;
+poolMediaKeys = function(){
+  const k = __amKeys();
+  (DATA.articles||[]).concat(FEED.posts||[]).forEach(a=>(a.media||[]).forEach(m=>{ if(m.key) k.push(m.key); }));
+  return Array.from(new Set(k));
+};
+
+/* ---------- players ---------- */
+function amStage(m){
+  const e = m.key ? null : amSrc(m.url);
+  if(e && e.kind==='audio') return `<audio controls preload="none" src="${escapeHtml(e.src)}" style="width:100%;"></audio>`;
+  if(e && e.kind==='video') return `<video controls playsinline preload="metadata" src="${escapeHtml(e.src)}" style="width:100%;max-height:70vh;border-radius:12px;background:#000;"></video>`;
+  if(e && e.kind==='web') return `<button class="btn-primary" style="width:100%;justify-content:center;" onclick="amOpen('${escapeHtml(m.id)}')">\u25B6 Open link</button>`;
+  if(m.key) return `<button class="btn-primary" style="width:100%;justify-content:center;" onclick="amLoad('${escapeHtml(m.id)}')">\u25B6 Play ${m.audio?'audio':'video'}</button>`;
+  if(!e) return '<div style="font-size:12px;color:var(--muted);">This link is not valid.</div>';
+  const yt = e.kind==='youtube' && /embed\/([\w-]{11})\?/.exec(e.src);
+  return `<div style="position:relative;width:${e.tall?'min(100%,300px)':'100%'};margin:0 auto;aspect-ratio:${e.tall?'9/16':'16/9'};border-radius:12px;overflow:hidden;background:#000;">${vidPoster(e.src, yt?'https://i.ytimg.com/vi/'+yt[1]+'/hqdefault.jpg':'', m.title||AM_NAME[e.kind], SHV_FULL)}</div>`;
+}
+function amCard(m){
+  const e = m.key ? null : amSrc(m.url), speed = m.key || (e && (e.kind==='audio'||e.kind==='video'));
+  return `<div class="am-card" data-id="${escapeHtml(m.id)}" style="margin:0 0 16px;">
+    ${m.title?`<div style="font-size:13px;font-weight:800;margin-bottom:6px;">${escapeHtml(m.title)}</div>`:''}
+    <div class="am-stage">${amStage(m)}</div>
+    <div style="display:flex;gap:14px;align-items:center;margin-top:6px;font-size:11.5px;">
+      ${speed?'<label style="color:var(--muted);">Speed <select onchange="amSpeed(this)"><option value="1">1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2x</option></select></label>':''}
+      ${e&&e.kind!=='web'?`<button onclick="amOpen('${escapeHtml(m.id)}')" style="border:0;background:none;color:var(--emerald);text-decoration:underline;padding:4px 0;">Not playing? Open in ${escapeHtml(AM_NAME[e.kind])}</button>`:''}
+    </div></div>`;
+}
+function amFind(id){ for(const a of (DATA.articles||[]).concat(FEED.posts||[])){ const m = (a.media||[]).find(x=>x.id===id); if(m) return m; } }
+function amEl(id){ return Array.from(document.querySelectorAll('#view-app .am-card')).find(c=>c.dataset.id===id); }
+function amOpen(id){ const m = amFind(id); if(!m) return; try{ if(window.SawadNative && SawadNative.openWeb){ SawadNative.openWeb(m.url, m.title||''); return; } }catch(e){} window.open(m.url,'_blank','noopener'); }
+function amSpeed(sel){ const p = sel.closest('.am-card').querySelector('audio,video'); if(p) p.playbackRate = p.defaultPlaybackRate = +sel.value; else { sel.value = '1'; showToast('Press play first'); } }
+async function amLoad(id){
+  const m = amFind(id), card = amEl(id); if(!m || !card) return;
+  const st = card.querySelector('.am-stage'); st.textContent = 'Loading\u2026';
+  try{
+    const url = FB.on && FB.db ? (await mediaGet(m.key)).value : (await azGet('m:'+m.key)).value;
+    const blob = URL.createObjectURL(await (await fetch(url)).blob());
+    if(!st.isConnected){ URL.revokeObjectURL(blob); return; }
+    amBlobs.push(blob);
+    st.innerHTML = m.audio ? `<audio controls autoplay src="${blob}" style="width:100%;"></audio>` : `<video controls autoplay playsinline src="${blob}" style="width:100%;max-height:70vh;border-radius:12px;background:#000;"></video>`;
+    st.firstChild.playbackRate = +((card.querySelector('select')||{}).value||1);
+  }catch(e){ if(st.isConnected){ st.innerHTML = amStage(m); showToast('Could not load. Check your internet and try again.'); } }
+}
+/* only one thing plays at a time */
+function amStopOthers(keep){
+  document.querySelectorAll('#view-app .am-card').forEach(c=>{
+    if(c===keep) return;
+    c.querySelectorAll('audio,video').forEach(p=>p.pause());
+    const f = c.querySelector('iframe'), m = f && amFind(c.dataset.id); if(m) c.querySelector('.am-stage').innerHTML = amStage(m);
+  });
+}
+document.addEventListener('play', e=>{ const c = e.target.closest && e.target.closest('.am-card'); if(c) amStopOthers(c); }, true);
+document.addEventListener('click', e=>{ const p = e.target.closest && e.target.closest('.am-card .vid-poster'); if(p) amStopOthers(p.closest('.am-card')); }, true);
+const __amBusy = vidBusy;
+vidBusy = function(){ return __amBusy() || !!document.querySelector('#view-app .am-card iframe') || Array.from(document.querySelectorAll('#view-app .am-card audio')).some(p=>!p.paused && !p.ended); };
+
+/* ---------- reading tools ---------- */
+function amSize(){ let n = 15; try{ n = +localStorage.getItem('dc:art-size') || 15; }catch(e){} return Math.min(24, Math.max(13, n)); }
+function amZoom(d){ const n = Math.min(24, Math.max(13, amSize()+d)); try{ localStorage.setItem('dc:art-size', n); }catch(e){} const el = document.getElementById('art-text'); if(el) el.style.fontSize = n+'px'; }
+function amStopVoice(){ try{ speechSynthesis.cancel(); }catch(e){} }
+function amListen(){
+  if(speechSynthesis.speaking){ amStopVoice(); return; }
+  const a = DATA.articles.find(x=>x.id===appScreen.articleId); if(!a) return;
+  amStopOthers(null);
+  (a.title+'. '+a.body).match(/[\s\S]{1,180}(\s|$)|[\s\S]{1,180}/g).forEach(part=>{   // long text in one piece gets cut off by some phones
+    const u = new SpeechSynthesisUtterance(part); u.lang = /[\u0900-\u097F]/.test(part) ? 'hi-IN' : /[\u0600-\u06FF]/.test(part) ? 'ur-PK' : 'en-IN'; speechSynthesis.speak(u);
+  });
+}
+function amShare(id){
+  const a = DATA.articles.find(x=>x.id===id); if(!a) return; const base = appShareUrl(); let link = '';
+  if(base){ try{ const u = new URL(base); if(!/\.apk$/i.test(u.pathname)) u.searchParams.set('article', a.id); link = u.href; }catch(e){ link = base; } }
+  const text = a.title+(link ? '\n'+link : '');
+  if(window.SawadNative && SawadNative.shareText){ SawadNative.shareText(text); return; }
+  if(navigator.share){ navigator.share({ title:a.title, text }).catch(()=>{}); return; }
+  shareOpenUrl('https://wa.me/?text='+encodeURIComponent(text));
+}
+const __amToggle = toggleSave;
+toggleSave = function(id){
+  const b = document.getElementById('art-save');
+  if(!b || appScreen.name!=='article') return __amToggle(id);
+  if(saved[id]) delete saved[id]; else saved[id] = true;
+  persistSaved();   // no redraw, so a playing video is not restarted
+  b.style.color = saved[id]?'var(--gold)':'var(--ink)'; b.innerHTML = icon(saved[id]?'bookmarkFilled':'bookmark',19, saved[id]?'var(--gold)':'currentColor');
+};
+
+screenArticle = function(catId, articleId){
+  const a = DATA.articles.find(x=>x.id===articleId);
+  if(!a) return `<div class="empty">Article not found.</div>`;
+  amBlobs.splice(0).forEach(u=>URL.revokeObjectURL(u));
+  const isSaved = !!saved[a.id], sch = a.scholarId ? DATA.scholars.find(s=>s.id===a.scholarId&&!s.hidden) : null;
+  const same = DATA.articles.filter(x=>x.catId===a.catId && x.id!==a.id);
+  const related = same.filter(x=>x.tag===a.tag).concat(same.filter(x=>x.tag!==a.tag)).slice(0,3);
+  const tool = 'border:1px solid var(--paper-line);background:var(--paper);color:var(--ink);border-radius:999px;padding:6px 14px;font-weight:800;font-size:12px;';
+  return `
+  <div class="topbar">
+    <button class="iconbtn" onclick="openCategory('${a.catId}')">${icon('chevronLeft',22)}</button>
+    <div style="display:flex;gap:14px;">
+      <button id="art-save" class="iconbtn" onclick="toggleSave('${a.id}')" aria-label="Save" style="color:${isSaved?'var(--gold)':'var(--ink)'}">${icon(isSaved?'bookmarkFilled':'bookmark',19, isSaved?'var(--gold)':'currentColor')}</button>
+      <button class="iconbtn" onclick="amShare('${a.id}')" aria-label="Share">${icon('share',19)}</button>
+    </div>
+  </div>
+  <div class="progress-bar"><div class="progress-fill" id="read-progress"></div></div>
+  <div class="scroll">
+    <div class="arthero" style="${thumbBg(a)}${a.thumb ? 'height:210px;' : ''}">${a.thumb ? '' : icon('book',42,'var(--gold-light)')}</div>
+    <div class="artbody">
+      <span class="tag">${escapeHtml(a.tag)}</span>
+      <h2>${escapeHtml(a.title)}</h2>
+      <div style="display:flex;align-items:center;gap:5px;color:var(--muted);font-size:11.5px;margin-bottom:10px;">${icon('clock',12)} ${a.time} min read</div>
+      <div style="display:flex;gap:8px;margin-bottom:14px;">
+        <button style="${tool}" onclick="amZoom(-2)" aria-label="Smaller text">A\u2212</button><button style="${tool}" onclick="amZoom(2)" aria-label="Bigger text">A+</button>
+        ${'speechSynthesis' in window?`<button style="${tool}" onclick="amListen()">\uD83D\uDD0A Listen / Stop</button>`:''}
+      </div>
+      ${sch ? `<div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;padding:10px;background:var(--paper);border:1px solid var(--paper-line);border-radius:12px;">${scholarAvatarHtml(sch,32)}<div><div style="font-size:12.5px;font-weight:700;">${escapeHtml(sch.name)}</div><div style="font-size:10.5px;color:var(--muted);">${escapeHtml(sch.title||'')}</div></div></div>` : ''}
+      ${(a.media||[]).map(amCard).join('')}
+      <p id="art-text" style="white-space:pre-wrap;font-size:${amSize()}px;">${escapeHtml(a.body)}</p>
+      ${(a.references||[]).map(r=>`
+        <div style="margin:14px 0;border:1px solid var(--paper-line);border-radius:12px;overflow:hidden;background:var(--paper);">
+          <img src="${r.image}" style="width:100%;display:block;">
+          ${r.caption ? `<div style="padding:8px 12px;font-size:11px;color:var(--muted);font-weight:700;">${icon('book',11)} ${escapeHtml(r.caption)}</div>` : ''}
+        </div>`).join('')}
+      <p>Understanding this topic well takes patience and the guidance of qualified teachers. Treat this overview as a starting point for further study, not a replacement for it.</p>
+      ${related.length?`<div style="font-weight:800;margin:20px 0 10px;">Read next</div><div class="alist" style="padding:0;">${related.map(x=>amRow(x)).join('')}</div>`:''}
+    </div>
+  </div>`;
+};
+
+/* ---------- category screen: search + Video / Audio filters ---------- */
+function amRow(a){
+  return `<button class="arow card-in" onclick="openArticle('${a.catId}','${a.id}')"><div class="thumb" style="${thumbBg(a)}"></div>
+    <div style="flex:1;min-width:0;"><div class="ttl">${escapeHtml(a.title)}</div><div style="display:flex;gap:6px;margin-top:6px;align-items:center;flex-wrap:wrap;"><span class="tag">${escapeHtml(a.tag)}</span>${amBadges(a)}<span style="font-size:10.5px;color:var(--muted);">${a.time} min read</span></div></div></button>`;
+}
+let amQuery = {};
+function amSearch(catId, q){
+  amQuery[catId] = q; const n = q.trim().toLowerCase(); let shown = 0;
+  document.querySelectorAll('#view-app [data-find]').forEach(el=>{ const ok = el.dataset.find.indexOf(n)>=0; el.style.display = ok?'':'none'; if(ok) shown++; });
+  const none = document.getElementById('art-none'); if(none) none.style.display = shown?'none':'';
+}
+const AM_VIDEO = '\u25B6 Video', AM_SOUND = '\uD83C\uDFA7 Audio';
+screenCategory = function(catId){
+  const cat = DATA.categories.find(c=>c.id===catId);
+  if(!cat) return `<div class="empty">Category not found.</div>`;
+  const list = DATA.articles.filter(a=>a.catId===catId);
+  const tags = ['All'].concat(list.some(a=>amHas(a,'video'))?[AM_VIDEO]:[], list.some(a=>amHas(a,'audio'))?[AM_SOUND]:[], Array.from(new Set(list.map(a=>a.tag))));
+  let filter = categoryFilter[catId] || 'All'; if(tags.indexOf(filter)<0) filter = 'All';
+  const view = categoryView[catId] || 'list', q = amQuery[catId] || '', n = q.trim().toLowerCase();
+  const shown = list.filter(a=>filter==='All' || (filter===AM_VIDEO ? amHas(a,'video') : filter===AM_SOUND ? amHas(a,'audio') : a.tag===filter));
+  const wrap = (a, html) => { const f = (a.title+' '+a.tag+' '+a.body).toLowerCase(); return `<div data-find="${escapeHtml(f)}" style="display:${f.indexOf(n)>=0?'':'none'};">${html}</div>`; };
+  const card = a => `<button class="gcard card-in" style="width:100%;" onclick="openArticle('${catId}','${a.id}')"><div class="thumb" style="${thumbBg(a)}"><span class="tag" style="background:var(--gold-light);color:var(--forest-deep);">${escapeHtml(a.tag)}</span></div>
+    <div class="body"><div class="ttl">${escapeHtml(a.title)}</div><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:8px;color:var(--muted);font-size:10.5px;">${amBadges(a)} ${a.time} min read</div></div></button>`;
+  let html = `<div class="topbar"><button class="iconbtn" onclick="goHome()">${icon('chevronLeft',22)}</button><h1>${escapeHtml(cat.name)}</h1><div style="width:22px;"></div></div>
+  <div style="padding:0 18px 8px;"><input type="search" value="${escapeHtml(q)}" placeholder="Search" oninput="amSearch('${catId}', this.value)" style="width:100%;box-sizing:border-box;border:1px solid var(--paper-line);border-radius:12px;padding:10px 12px;background:var(--paper);color:var(--ink);"></div>
+  <div class="catbar"><div class="chips">${tags.map(t=>`<button class="chip ${filter===t?'active':''}" data-tag="${escapeHtml(t)}" onclick="setCategoryFilter('${catId}', this.dataset.tag)">${escapeHtml(t)}</button>`).join('')}</div>
+    <div class="viewtoggle"><button class="${view==='list'?'active':''}" onclick="setCategoryView('${catId}','list')" aria-label="List view">${icon('list',15)}</button><button class="${view==='grid'?'active':''}" onclick="setCategoryView('${catId}','grid')" aria-label="Grid view">${icon('grid',15)}</button></div></div>
+  <div class="scroll">`;
+  if(loadingCategory===catId) html += `<div class="alist">${[1,2,3,4].map(()=>`<div class="skel-row" style="border:1px solid var(--paper-line);border-radius:14px;"><div class="skel skel-thumb"></div><div class="skel-lines"><div class="skel skel-line" style="width:80%;"></div><div class="skel skel-line" style="width:45%;"></div></div></div>`).join('')}</div>`;
+  else if(!shown.length) html += `<div class="empty"><div class="t1">No articles yet</div><div class="t2">Add one from the admin panel to see it here.</div></div>`;
+  else{
+    html += view==='list' ? `<div class="alist">${shown.map(a=>wrap(a, amRow(a).replace('class="arow card-in"','class="arow card-in" style="width:100%;"'))).join('')}</div>` : `<div class="agrid">${shown.map(a=>wrap(a, card(a))).join('')}</div>`;
+    html += `<div id="art-none" class="empty" style="display:${shown.some(a=>(a.title+' '+a.tag+' '+a.body).toLowerCase().indexOf(n)>=0)?'none':''};"><div class="t1">Nothing found</div></div>`;
+  }
+  return html+'</div>';
+};
+
+const __amRender = renderApp;
+renderApp = function(){ if(!appScreen || appScreen.name!=='article') amStopVoice(); return __amRender.apply(this, arguments); };
+
+/* ---------- posts: the same video / audio ---------- */
+const __amPostModal = openPostModal;
+openPostModal = function(id){
+  __amPostModal.apply(this, arguments);
+  const post = id ? FEED.posts.find(x=>x.id===id) : null, text = document.getElementById('mp-text'); if(!text) return;
+  amSession++; amOld = (post && post.media) || []; amList = amOld.map(m=>Object.assign({}, m));
+  text.closest('.field').insertAdjacentHTML('afterend', amEditorHtml());
+  amRender();
+};
+postSave = async function(p){
+  const id = p.id, o = { text:p.text, img:p.img||'', pinned:!!p.pinned };
+  if(p.media) o.media = p.media;
+  if(FB.on){
+    if(id) await FB.db.collection('posts').doc(id).set(Object.assign(o, p.author?{ author:p.author, role:p.role }:{}), { merge:true });
+    else await FB.db.collection('posts').add(Object.assign(o, { author:p.author, role:p.role, likedBy:[], authorUid:FB.user.uid, ts:firebase.firestore.FieldValue.serverTimestamp() }));
+  }else{
+    DATA.posts = DATA.posts || [];
+    if(id){ const e = DATA.posts.find(x=>x.id===id); if(e) Object.assign(e, o); }
+    else DATA.posts.unshift(Object.assign(o, { id:'p-'+Date.now(), author:p.author, role:p.role, likedBy:[], ts:Date.now() }));
+    persistData(); feedLocalLoad();
+  }
+};
+const __amSavePost = savePost;
+savePost = async function(id){
+  if(amSaving) return;
+  if(!document.getElementById('ma-media-url')) return __amSavePost(id);
+  if(!amAddLink()) return;
+  const text = document.getElementById('mp-text').value.trim(), list = amList.slice(), old = amOld;
+  if(!text && !list.length){ showToast('Write something or add a video'); return; }
+  if(!await amUpload(list)) return;
+  const me = staffIdentity();
+  try{
+    await postSave({ id:id||null, text, img:PM.img, media:list, pinned:document.getElementById('mp-pin').checked, author:me.name, role:me.role });
+  }catch(e){ list.filter(m=>m.key && !old.some(o=>o.key===m.key)).forEach(amDrop); showToast(fbFriendlyError(e)); return; }
+  old.filter(o=>o.key && !list.some(m=>m.key===o.key)).forEach(amDrop);
+  closeModal(); showToast(id ? 'Post updated' : 'Post published');
+  if(!FB.on) feedChanged('posts');
+};
+const __amPostDel = postDeleteDo;
+postDeleteDo = async function(id){
+  const post = FEED.posts.find(x=>x.id===id), media = (post && post.media) || [];
+  await __amPostDel(id); media.forEach(amDrop);
+};
+const __amPostCard = postCardHtml;
+postCardHtml = function(p){
+  const h = __amPostCard(p);
+  return (p.media||[]).length ? h.replace('<div class="pf">', ()=>p.media.map(amCard).join('')+'<div class="pf">') : h;
+};
+/* a like or a new post must not restart the video being watched */
+const __amPostsDom = refreshPostsDom;
+refreshPostsDom = function(){
+  if(!document.getElementById('posts-list') || !vidBusy()) return __amPostsDom();
+  document.querySelectorAll('#posts-list .pbtn[onclick^="postLike"]').forEach(btn=>{
+    const post = FEED.posts.find(x=>btn.getAttribute('onclick')==="postLike('"+x.id+"')"); if(!post) return;
+    const on = (post.likedBy||[]).includes(myUid());
+    btn.classList.toggle('on', on); btn.innerHTML = icon(on?'heartFilled':'heart',16)+' <span>'+(post.likedBy||[]).length+'</span>';
+  });
+};
+
+/* a shared article link opens that article */
+const __amWant = new URLSearchParams(location.search).get('article');
+if(__amWant){ let n = 0; const t = setInterval(()=>{ const a = DATA && (DATA.articles||[]).find(x=>x.id===__amWant); if(a){ clearInterval(t); openArticle(a.catId, a.id); } else if(++n>40) clearInterval(t); }, 500); }
 </script>
 </body>
 </html>
