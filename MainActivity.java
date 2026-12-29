@@ -311,6 +311,14 @@ public class MainActivity extends BridgeActivity {
     }
 
     @JavascriptInterface
+    public void secure(final boolean on) {
+      runOnUiThread(() -> {
+        int f = android.view.WindowManager.LayoutParams.FLAG_SECURE;
+        if (on) getWindow().addFlags(f); else getWindow().clearFlags(f);
+      });
+    }
+
+    @JavascriptInterface
     public String deviceKey() {
       try {
         String id = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
