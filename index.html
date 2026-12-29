@@ -23286,13 +23286,13 @@ const DEMO_COURSES = [
   { id:'demo-c2', title:'Quran padhna (Demo)', teacher:'Demo teacher', cat:'Quran', desc:'This is a sample course. It goes away when a real course is added.', price:0, pub:true, created:2, thumb:DEMO_T.d, live:[],
     lessons:[{ id:'d3', t:'Huroof ki pehchan (Demo)', type:'video', dur:'1', free:true }] }
 ];
-function demoCoursesOn(){ return !((DATA && DATA.courses)||[]).length; }
+function demoCoursesOn(){ return !((DATA && DATA.settings)||{}).courseDemoOff; }
 const __demoCourse = clsCourse;
 clsCourse = function(id){ return __demoCourse(id) || DEMO_COURSES.find(c=>c.id===id); };
 const __demoHome = clsHomeScreen;
 clsHomeScreen = function(){
   if(!demoCoursesOn()) return __demoHome();
-  const keep = DATA.courses; DATA.courses = DEMO_COURSES;
+  const keep = DATA.courses; DATA.courses = (keep||[]).concat(DEMO_COURSES);
   try{ return __demoHome(); } finally{ DATA.courses = keep; }   // demos are never saved or synced
 };
 const __demoEnsure = clsEnsure;
@@ -23470,9 +23470,9 @@ function reelsOpen(){ const l = shvList(); if(!l.length){ showToast('No reels ye
 const __paidHome = screenHome;
 screenHome = function(){
   const h = __paidHome.apply(this, arguments), l = shvList(); if(!l.length || (typeof featOffSafe==='function' && featOffSafe('shop'))) return h;
-  const strip = `<div style="margin:12px 0;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><b style="color:var(--forest);font-size:15px;">\uD83C\uDFAC Reels</b><button onclick="reelsOpen()" style="border:0;background:none;color:var(--emerald);font-weight:800;font-size:12.5px;">See all \u203A</button></div>
+  const strip = `<div style="margin:12px 18px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><b style="color:var(--forest);font-size:15px;">\uD83C\uDFAC Reels</b><button onclick="reelsOpen()" style="border:0;background:none;color:var(--emerald);font-weight:800;font-size:12.5px;">See all \u203A</button></div>
     <div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:4px;">${l.slice(0,8).map(v=>shvCard(v,140)).join('')}</div></div>`;
-  return h.indexOf('<div class="qrow3"')>=0 ? h.replace('<div class="qrow3"', ()=>strip+'<div class="qrow3"') : h.replace('<div class="scroll">', ()=>'<div class="scroll">'+strip);
+  return h.indexOf('<!--cats-end-->')>=0 ? h.replace('<!--cats-end-->', m=>m+strip) : h.replace('<div class="scroll">', ()=>'<div class="scroll">'+strip);   // below all five category boxes
 };
 try{ if(appScreen.name==='home') renderApp(); }catch(e){}
 </script>
@@ -23732,8 +23732,8 @@ function openPanel(){ CLS.adm='courses'; showView('classes'); if(_staffView==='c
 const render0 = renderAdmin;
 renderAdmin = function(){ if(_staffView==='classes') draw(); else render0.apply(this, arguments); };
 adminClasses = function(){
-  if(_staffView==='classes' || crsBox) return classesUi();
-  return `<div class="admin-header"><h2>Online Classes</h2><button class="btn-primary" onclick="openStaffArea('classes')">Open Classes panel</button></div><div style="font-size:13px;color:var(--muted)">Courses, lessons, live classes aur payments ab alag Classes panel mein hain.</div>`;
+  if(_staffView!=='classes' && !crsBox && !CLS.reqLoaded && !CLS.reqAsked){ CLS.reqAsked = true; setTimeout(clsLoadReq, 0); }   // payments count inside Admin
+  return classesUi();
 };
 const open0 = openStaffArea;
 openStaffArea = function(w){
@@ -23849,7 +23849,7 @@ shvPlay=function(id,saved){
 /* Reels button next to the Online Classes card on Home */
 function entry(){
   const c=document.querySelector('.catcard[onclick*="classes"]'); if(!c||c.parentElement.querySelector('[data-reels]')) return;
-  const b=c.cloneNode(true); b.dataset.reels=1; b.setAttribute('onclick','reelsOpen()');
+  const b=c.cloneNode(true); b.dataset.reels=1; b.classList.remove('card-in'); b.removeAttribute('style'); b.setAttribute('onclick','reelsOpen()');
   const w=document.createTreeWalker(b,NodeFilter.SHOW_TEXT); let n, first=true;
   while((n=w.nextNode())) if(n.textContent.trim()){ n.textContent=first?'Reels':''; first=false; }
   const ic=b.querySelector('.ci'); if(ic) ic.innerHTML=svg('M4 4h16v16H4zM10 9l5 3-5 3z').replace('<svg','<svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"');
@@ -23930,7 +23930,7 @@ const mark=html=>{ const k=CLS.view+CLS.cid+CLS.lid, a=k!==last?' anim':''; last
 const list0=clsHomeScreen;
 clsHomeScreen=function(){
   if(!demoCoursesOn()) return mark(list0());
-  const keep=DATA.courses; DATA.courses=DEMO_COURSES;
+  const keep=DATA.courses; DATA.courses=(keep||[]).concat(DEMO_COURSES);
   try{ return mark(list0()); } finally{ DATA.courses=keep; }
 };
 const course0=clsCourseScreen;
@@ -24135,6 +24135,136 @@ window.ckQr=function(id){
     });
     if((_staffView==='shop' && !shopPanelAuthed()) || (_staffView==='travel' && !tpnAuthed())) showView('app');
   }catch(e){} }, 1500);
+})();
+</script>
+<script>
+/* ===== Admin: Reels and Classes as their own sections; reels never vanish ===== */
+(function(){
+/* reels saved on this phone but not yet confirmed by the cloud */
+const KEY='rl:outbox', busy={};
+const box=()=>{ try{ return JSON.parse(localStorage.getItem(KEY))||{}; }catch(e){ return {}; } };
+const keep=o=>{ try{ localStorage.setItem(KEY, JSON.stringify(o)); }catch(e){} };
+const why=e=>{ try{ return fbFriendlyError(e); }catch(_){ return String((e&&e.message)||e); } };
+const redraw=()=>{ if(document.getElementById('modal-overlay').classList.contains('show')) return; try{ if(_staffView==='admin' && adminSection==='reels') renderAdmin(); else if(_staffView==='shop' && shopSec==='videos') renderShopView(); }catch(e){} };
+function store(){ try{ storageAPI.set('deen-companion-shared-data', JSON.stringify(DATA), true); }catch(e){} }
+function send(id){
+  const e=box()[id]; if(!e || busy[id]===e.at || !FB.on || !FB.db || !FB.staff) return;
+  const idx=Math.max(0, (DATA.svideos||[]).findIndex(v=>v.id===id));
+  busy[id]=e.at;
+  const done=err=>{ const o=box(); delete busy[id]; if(!o[id] || o[id].at!==e.at) return; if(err) o[id].err=why(err); else delete o[id]; keep(o); redraw(); };
+  try{
+    FB.db.collection('cms').doc(cmsDocId('svideos', id)).set({ type:'svideos', id, o:idx, json:stable(cmsClean('svideos', e.rec)), ts:firebase.firestore.FieldValue.serverTimestamp() }).then(()=>done(), done);
+  }catch(err){ done(err); }
+}
+/* whatever the cloud snapshot says, an unconfirmed reel stays on screen */
+function restore(){
+  const o=box(); let changed=false;
+  Object.keys(o).forEach(id=>{
+    const list=DATA.svideos||(DATA.svideos=[]), i=list.findIndex(v=>v.id===id), rec=o[id].rec;
+    if(i<0){ list.push(Object.assign({}, rec)); changed=true; }
+    else if(stable(list[i])!==stable(rec)){ list[i]=Object.assign({}, rec); changed=true; }
+  });
+  return changed;
+}
+const apply0=cmsApply;
+cmsApply=function(snap){ const r=apply0.apply(this, arguments); try{ if(restore()){ store(); cmsRefreshUi(); } }catch(e){} return r; };
+const save0=shvSave;
+shvSave=async function(id){
+  const before={}; (DATA.svideos||[]).forEach(v=>before[v.id]=stable(v));
+  await save0.apply(this, arguments);
+  if(!FB.on) return;
+  const o=box(), ids=[];
+  (DATA.svideos||[]).forEach(v=>{ if(before[v.id]!==stable(v)){ o[v.id]={ at:Date.now(), rec:JSON.parse(JSON.stringify(v)) }; ids.push(v.id); } });
+  keep(o); ids.forEach(send); redraw();
+};
+const del0=shvDelete;
+shvDelete=function(id){
+  const o=box(), had=o[id]; delete o[id]; keep(o);
+  del0.apply(this, arguments);
+  if((DATA.svideos||[]).some(v=>v.id===id)){ if(had){ o[id]=had; keep(o); } return; }   // cancelled
+  if(FB.on && FB.db && FB.staff) FB.db.collection('cms').doc(cmsDocId('svideos', id)).delete().catch(e=>showToast('Cloud se delete nahi hua: '+why(e)));
+};
+setInterval(()=>Object.keys(box()).forEach(send), 15000);
+
+/* demo reels stay after real ones until the admin switches them off */
+const demoOff=()=>!!((DATA && DATA.settings)||{}).reelDemoOff;
+shvList=function(){ return ((DATA && DATA.svideos)||[]).concat(demoOff()?[]:shvDemo()).filter(v=>v.active!==false).sort((a,b)=>((b.live?1:0)-(a.live?1:0)) || ((b.created||0)-(a.created||0))); };
+window.rlDemo=function(){ DATA.settings=Object.assign({}, DATA.settings, { reelDemoOff:!demoOff() }); persistData(); renderAdmin(); showToast(demoOff()?'Demo reels band':'Demo reels chalu'); };
+
+const list0=shvAdminHtml;
+shvAdminHtml=function(){
+  const o=box(), ids=Object.keys(o);
+  const note=ids.length ? `<div style="border:1px solid #B8862E;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;line-height:1.7;"><b>${ids.length} reel abhi sirf is phone par hai, cloud par nahi.</b><br>${ids.map(i=>escapeHtml(o[i].rec.title)+': '+escapeHtml(o[i].err||'save ho raha hai, internet on rakhein')).join('<br>')}</div>` : '';
+  const demo=`<div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;font-size:13px;"><span style="flex:1;">Demo reels: <b>${demoOff()?'band':'dikh rahi hain'}</b></span><button class="cls-btn sm alt" style="width:auto;" onclick="rlDemo()">${demoOff()?'Demo dikhayein':'Demo hatayein'}</button></div>`;
+  return list0().replace('<h2>Live & Videos</h2>','<h2>Reels & Live</h2>').replace(/Customers see these at the top of the shop\./,'Yahan daali hui video app ke Reels mein dikhti hai.').replace('<div style="font-size:12.5px', m=>note+demo+m);
+};
+
+/* admin menu: Reels and Online Classes at the front */
+if(!ADMIN_NAV.some(n=>n.id==='reels')){
+  const i=ADMIN_NAV.findIndex(n=>n.id==='classes'), cls=i>=0 ? ADMIN_NAV.splice(i,1)[0] : { id:'classes', label:'Online Classes', ic:'book' };
+  ADMIN_NAV.splice(ADMIN_NAV.findIndex(n=>n.id==='center')+1, 0, { id:'reels', label:'Reels', ic:'image' }, cls);
+}
+const admin0=renderAdmin;
+renderAdmin=function(){
+  admin0.apply(this, arguments);
+  if(_staffView!=='admin') return;
+  const m=document.getElementById('admin-main'); if(!m) return;
+  if(adminSection==='reels') m.innerHTML=(pnSwitchHtml('admin')||'')+`<div class="screen-anim">${shvAdminHtml()}</div>`;
+  if(adminSection==='center'){
+    const h=m.querySelector('.admin-header');
+    if(h) h.insertAdjacentHTML('afterend', `<div data-quick style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px;"><button class="btn-primary" style="justify-content:center;padding:16px 8px;" onclick="setAdminSection('reels')">🎬 Reels</button><button class="btn-primary" style="justify-content:center;padding:16px 8px;" onclick="setAdminSection('classes')">🎓 Classes</button></div>`);
+  }
+};
+/* the Shop panel keeps the videos tab only for shop-team staff; the admin uses Admin > Reels */
+const shop0=renderShopView;
+renderShopView=function(){
+  const mine=FB.on ? shvAdmin() : true, i=SHOP_NAV.findIndex(n=>n.id==='videos');
+  if(!mine || i<0) return shop0.apply(this, arguments);
+  if(shopSec==='videos') shopSec='products';
+  const tab=SHOP_NAV.splice(i,1)[0];
+  try{ return shop0.apply(this, arguments); } finally{ SHOP_NAV.splice(i,0,tab); }
+};
+})();
+</script>
+<script>
+/* ===== Courses: demo switch, safe checkout ===== */
+(function(){
+const st=document.createElement('style'); st.textContent='.qrow2>.catcard:only-child{grid-column:1/-1}'; document.head.appendChild(st);
+const off=()=>!!((DATA && DATA.settings)||{}).courseDemoOff;
+window.crsDemo=function(){ DATA.settings=Object.assign({}, DATA.settings, { courseDemoOff:!off() }); persistData(); renderAdmin(); showToast(off()?'Demo courses band':'Demo courses chalu'); };
+const admin0=adminClasses;
+adminClasses=function(){
+  const h=admin0.apply(this, arguments);
+  if(CLS.adm!=='courses' || !staffAllowed('admin')) return h;
+  return h+`<div style="display:flex;gap:10px;align-items:center;margin-top:14px;font-size:13px;max-width:640px;"><span style="flex:1;">Demo courses (free + paid): <b>${off()?'band':'dikh rahe hain'}</b></span><button class="cls-btn sm alt" style="width:auto;" onclick="crsDemo()">${off()?'Demo dikhayein':'Demo hatayein'}</button></div>`;
+};
+const card0=clsPayCard;
+clsPayCard=function(c){
+  const demo=String(c.id).indexOf('demo-')===0, cancel='<button class="cls-btn alt" onclick="CLS.pay=false;renderApp()">Cancel</button>';
+  if(!demo && !ACCT.user && !clsIsAdmin()) return `<div class="ck"><div class="ck-h">${clsE(c.title)}<b>${clsMoney(clsPrice(c))}</b></div><div class="ck-s">Payment se pehle account banayein, taaki course aapke account mein rahe.<button class="cls-btn" onclick="needAccount()">Account banayein / Sign in</button>${cancel}</div></div>`;
+  if(!demo && !clsCfg().upi) return `<div class="ck"><div class="ck-h">${clsE(c.title)}<b>${clsMoney(clsPrice(c))}</b></div><div class="ck-s">Payment abhi chalu nahi hai. Admin ne UPI ID nahi dali hai.${cancel}</div></div>`;
+  return card0(c);
+};
+let sending=false;
+clsSubmitPay=async function(){
+  const c=clsCourse(CLS.cid); if(!c || sending) return;
+  const g=id=>((document.getElementById(id)||{}).value||'').trim();
+  if(String(c.id).indexOf('demo-')===0){
+    if(g('cls-nm').length<2) return showToast('Apna naam likhein');
+    if(g('cls-ph').replace(/\D/g,'').length<10) return showToast('10 digit mobile number likhein');
+    if(!/^\d{12}$/.test(g('cls-utr').replace(/\s/g,''))) return showToast('UTR 12 ank ka hota hai');
+    CLS.pay=false; renderApp(); return showToast('Demo poora hua. Koi paisa ya request nahi bheji gayi.');
+  }
+  sending=true;
+  try{ if(await paidSubmit(c.id, clsPrice(c), c.title)){ CLS.pay=false; renderApp(); } }
+  catch(e){ showToast('Payment bhej nahi paye. Internet check karke dobara koshish karein.'); }
+  finally{ sending=false; }
+};
+window.ckQr=function(id){   // made inside the app, so it works without loading anything
+  const c=clsCourse(id), box=document.getElementById('ck-qr'); if(!c||!box) return;
+  box.innerHTML=QRG.svg(`upi://pay?pa=${encodeURIComponent(clsCfg().upi)}&pn=${encodeURIComponent('Online Classes')}&am=${clsPrice(c).toFixed(2)}&cu=INR&tn=${encodeURIComponent('Course '+c.id)}`, 200);
+};
+try{ if(appScreen.name==='home' || appScreen.name==='classes') renderApp(); }catch(e){}
 })();
 </script>
 </body>
