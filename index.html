@@ -15700,7 +15700,7 @@ async function spNaatRemove(){
 }
 const __adminSettingsAll = adminSettings;
 adminSettings = function(){
-  const c = spNaatCfg(), lib = DATA.naats || [];
+  const c = spNaatCfg(), lib = (DATA.naats || []).filter(n=>n.audioKey);
   const card = `<div class="ba-card" id="spn-card"><h3>Naat on the logo screen</h3>
     <div class="ba-hint" style="margin:0 0 10px;">A naat plays softly while the logo screen is showing when the app opens, then fades out. Choose one from your Naats list, or upload a short clip just for this screen.</div>
     <div style="padding:10px 12px;border:1px solid var(--paper-line);border-radius:12px;background:var(--parchment);margin-bottom:12px;display:flex;align-items:center;gap:10px;">
@@ -24600,6 +24600,109 @@ refreshPostsDom = function(){
 /* a shared article link opens that article */
 const __amWant = new URLSearchParams(location.search).get('article');
 if(__amWant){ let n = 0; const t = setInterval(()=>{ const a = DATA && (DATA.articles||[]).find(x=>x.id===__amWant); if(a){ clearInterval(t); openArticle(a.catId, a.id); } else if(++n>40) clearInterval(t); }, 500); }
+</script>
+<script>
+/* ===== Naats section: Naat / Tafseer / Aqaid / Masail, with links ===== */
+const NT_CATS = [['naat','Naat'],['tafseer','Tafseer'],['aqaid','Aqaid'],['masail','Masail']];
+let ntCat = 'all', ntPlayKey = '';
+const ntOf = n => n.cat || 'naat';
+/* plays in the background player: uploaded audio, or a direct mp3 / mp4 link */
+function ntAudio(n){ if(!n.url) return !!n.audioKey; const e = amSrc(n.url); return !!e && (e.kind==='audio' || e.kind==='video'); }
+const __ntFind = amFind;
+amFind = function(id){ const n = (DATA.naats||[]).find(x=>x.id===id && x.url); return n ? { id:n.id, url:n.url, title:n.title } : __ntFind(id); };
+
+screenNaats = function(){
+  const list = DATA.naats.filter(n=>ntCat==='all' || ntOf(n)===ntCat);
+  const chips = [['all','All']].concat(NT_CATS).map(c=>`<button class="chip ${ntCat===c[0]?'active':''}" onclick="ntTab('${c[0]}')">${c[1]}</button>`).join('');
+  const rows = list.map(n=>{
+    const who = escapeHtml(n.reciter||'Unknown reciter');
+    if(!ntAudio(n)) return `<div style="margin-bottom:6px;"><div style="font-size:14px;font-weight:800;">${escapeHtml(n.title)}</div><div style="font-size:11px;color:var(--muted);margin:2px 0 6px;">${who}</div>${amCard({ id:n.id, url:n.url })}</div>`;
+    const cur = currentNaat && currentNaat.id===n.id;
+    return `<button class="arow card-in" style="width:100%;margin-bottom:10px;" onclick="playNaat('${n.id}')"><div class="thumb" style="background:linear-gradient(150deg, ${n.color}, var(--forest-deep));display:flex;align-items:center;justify-content:center;">${icon(cur&&naatPlaying?'pause':'play',20,'var(--gold-light)')}</div>
+      <div style="flex:1;min-width:0;"><div class="ttl" style="color:${cur?'var(--emerald)':'var(--ink)'};">${escapeHtml(n.title)}</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">${who}</div></div></button>`;
+  }).join('');
+  return `<div class="topbar"><button class="iconbtn" onclick="goHome()">${icon('chevronLeft',22)}</button><h1>Naats</h1><div style="width:22px;"></div></div>
+  <div class="catbar"><div class="chips">${chips}</div></div><div class="scroll"><div style="padding:6px 18px 90px;">${rows || '<div class="empty"><div class="t1">Nothing here yet</div><div class="t2">An admin can add audio or links from the admin panel.</div></div>'}</div></div>`;
+};
+function ntTab(c){ ntCat = c; ntPlayKey = ''; renderApp(); }
+
+/* ---------- player ---------- */
+playNaat = async function(id){
+  const n = DATA.naats.find(x=>x.id===id), el = document.getElementById('naat-player'); if(!n || !ntAudio(n)) return;
+  if(currentNaat && currentNaat.id===id){ if(naatPlaying) el.pause(); else el.play(); return; }
+  amStopOthers(null); ntPlayKey = '';
+  currentNaat = n; renderApp(); showToast('Loading '+n.title+'...');
+  try{
+    let src = n.url;
+    if(!src){ const r = await storageAPI.get(n.audioKey, true); if(!r || !r.value) throw new Error('no audio data found'); src = r.value; }
+    if(currentNaat!==n) return;
+    el.src = src; await el.play(); setNaatMediaSession(n);
+  }catch(e){ if(currentNaat===n){ currentNaat = null; renderApp(); showToast('Could not play this audio'); } }
+};
+function ntStep(d){
+  if(!currentNaat) return;
+  const l = DATA.naats.filter(n=>ntAudio(n) && ntOf(n)===ntOf(currentNaat)), i = l.findIndex(n=>n.id===currentNaat.id);
+  if(l.length>1 && i>=0) playNaat(l[(i+d+l.length)%l.length].id);
+}
+playNextNaat = function(){ ntStep(1); };
+playPrevNaat = function(){ ntStep(-1); };
+
+/* a video and the naat player must not sound together, and the redraw that follows must not remove the video */
+const ntKey = ()=>appScreen.name+'|'+(appScreen.articleId||'');
+document.addEventListener('click', e=>{
+  if(!(e.target.closest && e.target.closest('.am-card .vid-poster'))) return;
+  ntPlayKey = ntKey(); const el = document.getElementById('naat-player'); if(el && !el.paused) el.pause();
+}, true);
+document.addEventListener('play', e=>{ const el = document.getElementById('naat-player'); if(el && e.target!==el && e.target.closest && e.target.closest('.am-card')) el.pause(); }, true);
+const __ntRender = renderApp;
+renderApp = function(){
+  if(ntPlayKey && ntPlayKey===ntKey() && document.querySelector('#view-app .am-card iframe')) return;
+  ntPlayKey = '';
+  return __ntRender.apply(this, arguments);
+};
+
+/* ---------- admin ---------- */
+const __ntModal = openNaatModal;
+openNaatModal = function(id){
+  __ntModal.apply(this, arguments);
+  const n = id ? DATA.naats.find(x=>x.id===id) : null, title = document.getElementById('na-title'), file = document.getElementById('na-audio-file'); if(!title || !file) return;
+  const now = n ? ntOf(n) : (ntCat==='all' ? 'naat' : ntCat);
+  title.closest('.field').insertAdjacentHTML('beforebegin', `<div class="field"><label>Section</label><select id="na-cat">${NT_CATS.map(c=>`<option value="${c[0]}" ${now===c[0]?'selected':''}>${c[1]}</option>`).join('')}</select></div>`);
+  file.closest('.field').insertAdjacentHTML('beforebegin', `<div class="field"><label>Link (YouTube, Facebook, Drive or .mp3)</label><input id="na-url" value="${n&&n.url?escapeHtml(n.url):''}" placeholder="Paste a link, or choose a file below"></div>`);
+  document.querySelector('#modal-content .modal-head h3').textContent = n ? 'Edit' : 'Add audio / link';
+};
+const __ntSave = saveNaat;
+saveNaat = async function(id){
+  const box = document.getElementById('na-url'), cat = (document.getElementById('na-cat')||{}).value || 'naat';
+  let url = box ? box.value.trim() : '';
+  const file = document.getElementById('na-audio-file').files[0], old = id ? DATA.naats.find(x=>x.id===id) : null;
+  const title = document.getElementById('na-title').value.trim();
+  if(!title){ showToast('Enter a title'); return; }
+  if(url && !file){
+    const found = url.match(/https?:\/\/\S+/); if(found) url = found[0];
+    url = url.replace(/^http:\/\//i,'https://'); if(!/^https:/i.test(url)) url = 'https://'+url;
+    if(!amSrc(url)){ showToast('This link is not valid'); return; }
+    const sw = document.querySelector('#na-colors .swatch-pick.sel');
+    const rec = { title, reciter:document.getElementById('na-reciter').value.trim(), color:sw?sw.dataset.color:COLOR_CHOICES[0], cat, url };
+    if(old && old.audioKey){ try{ await storageAPI.delete(old.audioKey, true); }catch(e){} delete old.audioKey; }
+    if(old){ if(currentNaat===old){ document.getElementById('naat-player').pause(); currentNaat = null; } Object.assign(old, rec); }
+    else DATA.naats.push(Object.assign({ id:'naat-'+Date.now() }, rec));
+    persistData(); closeModal(); showToast('Saved'); renderAdmin(); renderApp(); return;
+  }
+  if(!file && old && old.url){ showToast('Add a link or choose a file'); return; }
+  const before = DATA.naats.length;
+  await __ntSave(id);
+  const n = id ? DATA.naats.find(x=>x.id===id) : (DATA.naats.length>before ? DATA.naats[DATA.naats.length-1] : null);
+  if(!n || document.getElementById('modal-overlay').classList.contains('show')) return;
+  n.cat = cat;
+  if(file){ delete n.url; n.audioKey = n.audioKey || 'naat-audio-'+n.id; }
+  persistData(); renderAdmin(); renderApp();
+};
+const __ntAdmin = adminNaats;
+adminNaats = function(){
+  let i = 0;
+  return __ntAdmin().replace('Upload naat</button>','Add audio / link</button>').replace(/<td><span class="swatch"[^>]*><\/span><\/td>\s*<td>/g, m=>{ const n = DATA.naats[i++]; return m+'<b>['+((NT_CATS.find(c=>c[0]===ntOf(n))||NT_CATS[0])[1])+']</b> '; });
+};
 </script>
 </body>
 </html>
