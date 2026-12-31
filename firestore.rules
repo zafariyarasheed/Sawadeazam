@@ -7,9 +7,6 @@ service cloud.firestore {
     function isAdmin() { return signedIn() && adminExists() && (adminDoc().uid == request.auth.uid || request.auth.uid in adminDoc().get('devices', [])); }
     function isStaff() { return isAdmin() || (signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid))); }
     function canCourses() { return isAdmin() || (signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid)) && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.get('courses', false) == true); }
-    function staffHas(p) { return signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid)) && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.get(p, false) == true; }
-    function canShop() { return isAdmin() || staffHas('shop'); }
-    function canTravel() { return isAdmin() || staffHas('travel'); }
     function notBlocked() { return signedIn() && !exists(/databases/$(database)/documents/blocks/$(request.auth.uid)); }
     function myScholarId() { return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.get('scholarId', ''); }
 
@@ -47,25 +44,6 @@ service cloud.firestore {
       allow delete: if isAdmin() || (isStaff() && resource.data.type in ['articles', 'qa']);
       allow create, update: if canCourses() && request.resource.data.type == 'courses' && (resource == null || resource.data.type == 'courses');
       allow delete: if canCourses() && resource.data.type == 'courses';
-    }
-    // shop team: products and videos only (shop settings and UPI stay with the owner)
-    match /cms/{id} {
-      allow create, update: if canShop() && request.resource.data.type in ['products', 'svideos'] && (resource == null || resource.data.type in ['products', 'svideos']);
-      allow delete: if canShop() && resource.data.type in ['products', 'svideos'];
-    }
-    match /shopManualOrders/{id} {
-      allow read, write: if canShop();
-    }
-    match /travelSettings/{id} {
-      allow read: if signedIn();
-      allow write: if isAdmin();
-    }
-    match /travelTours/{id} {
-      allow read: if signedIn();
-      allow write: if canTravel();
-    }
-    match /travelBookings/{id} {
-      allow read, write: if canTravel();
     }
     match /live/current {
       allow read: if signedIn();
@@ -175,17 +153,9 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
     match /courseContent/{cid} {
-      allow read, write: if canShop() && cid.matches('reel_.*');
       allow read: if canCourses() || (signedIn() && resource.data.get('free', false) == true)
         || (signedIn() && exists(/databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + cid))
             && get(/databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + cid)).data.status == 'approved');
-      allow write: if canCourses();
-    }
-    match /paidMedia/{id} {
-      allow read, write: if canShop() && id.matches('reel_.*');
-      allow read: if canCourses() || (signedIn()
-        && exists(/databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + id.split('__')[0]))
-        && get(/databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + id.split('__')[0])).data.status == 'approved');
       allow write: if canCourses();
     }
     match /coursePreview/{cid} {
@@ -204,7 +174,6 @@ service cloud.firestore {
       allow delete: if canCourses();
     }
     match /media/{id} {
-      allow write: if canShop() && id.matches('shopvid-.*');
       allow read: if signedIn();
       allow write: if isAdmin();
     }
