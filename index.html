@@ -14291,7 +14291,6 @@ function openStaffArea(which){
       const email = (FB.staff.email||'').toLowerCase();
       const m = DATA.scholars.find(s=>(FB.staff.scholarId && s.id===FB.staff.scholarId) || (s.email && DeenNet.validPub(s.email) && DeenNet.uidOf(s.email)===FB.staff.uid));
       scholarSession = m ? m.id : null;
-      if(!m && staffAllowed('admin')){ showView('admin'); renderAdmin(); return; }
     }
     showView('scholar'); renderScholarView();
   }else if(which==='shop'){
@@ -14329,7 +14328,7 @@ function scholarLoginHtml(){
     <div class="field" style="text-align:left;"><label>Username</label><input id="sch-user" placeholder="username" onkeydown="if(event.key==='Enter') scholarLogin()"></div>
     <div class="field" style="text-align:left;"><label>Password</label><input id="sch-pass" type="password" placeholder="password" onkeydown="if(event.key==='Enter') scholarLogin()"></div>
     <button class="btn-primary" style="width:100%;justify-content:center;margin-top:6px;" onclick="scholarLogin()">${icon('check',15,'#fff')} Log in</button>
-    <div style="font-size:11px;color:var(--muted);margin-top:14px;line-height:1.6;">Scholar accounts are created from the Admin panel → Scholars.<br>Demo login: <b>mufti</b> / <b>mufti123</b></div>
+    <div style="font-size:11px;color:var(--muted);margin-top:14px;line-height:1.6;">Scholar accounts are created from the Admin panel → Scholars.</div>
   </div>`;
 }
 async function fbLinkScholar(sid, code, name){
@@ -20695,7 +20694,7 @@ settingsHtml = function(){ if(!staffAllowed('admin')){ adminRevealed = false; } 
 (function(){
   const __set2 = settingsHtml;
   settingsHtml = function(){
-    try{ if(!staffAllowed('admin')) adminRevealed = false; else if(sessionStorage.getItem('dc:admin-hid')!=='1') adminRevealed = true; }catch(e){}
+    try{ if(!staffAllowed('admin')) adminRevealed = false; }catch(e){}
     return __set2.apply(this, arguments);
   };
   const __hide = hideAdminOption;
@@ -21540,9 +21539,9 @@ settingsHtml = function(){
   try{
     h = h.replace('Only the admin can read it', 'Only the team can read it');
     /* Seller, Scholar and Travel logins stay visible to everyone; only the owner/admin entry stays hidden */
-    h = h.replace('<b>Staff login</b><span class="s">Scholars and masjid staff</span>', '<b>Scholar login</b><span class="s">Scholars and masjid staff</span>')
-         .replace('<b>Shop panel</b><span class="s">Products and orders</span>', '<b>Seller login</b><span class="s">Shop owners: products and orders</span>')
-         .replace('<b>Travel panel</b><span class="s">Packages and bookings</span>', '<b>Travel login</b><span class="s">Tours team: packages and bookings</span>');
+    h = h.replace('<b>Staff login</b><span class="s">Scholars and masjid staff</span>', '<b>Scholar panel</b><span class="s">Scholars and masjid staff</span>')
+         .replace('<b>Shop panel</b><span class="s">Products and orders</span>', '<b>Seller panel</b><span class="s">Shop owners: products and orders</span>')
+         .replace('<b>Travel panel</b><span class="s">Packages and bookings</span>', '<b>Travel panel</b><span class="s">Tours team: packages and bookings</span>');
   }catch(e){}
   return h;
 };
@@ -22662,6 +22661,98 @@ rtcHostStop = async function(){ const r = await _rtcHostStop.apply(this, argumen
 @keyframes mistDrift{ from{ transform:translateX(-18px); } to{ transform:translateX(18px); } }
 .sp2-name{ margin-top:18px !important; position:relative; z-index:5; }
 `; document.head.appendChild(st); })();
+</script>
+<script id="panel-fix">
+/* Scholar panel opening + password manager support */
+I18N['Scholar panel'] = { hi:'स्कॉलर पैनल', ur:'اسکالر پینل' };
+
+/* admin: choose which scholar's panel to open */
+function scholarPick(id){
+  if(!staffAllowed('admin')) return;
+  if(typeof secNeedsLock==='function' && secNeedsLock()){ secUnlockUi('scholar'); return; }
+  scholarSession = id; scholarSection = 'articles'; renderScholarView();
+}
+(function(){
+  const render0 = renderScholarView;
+  renderScholarView = function(){
+    const root = document.getElementById('scholar-root');
+    if(root && !scholarSession && staffAllowed('admin')){
+      const list = (DATA.scholars||[]).filter(s=>!s.suspended);
+      root.innerHTML = `<div class="screen-anim"><div style="max-width:420px;margin:40px auto;padding:22px;background:var(--parchment);border:1px solid var(--paper-line);border-radius:16px;">
+        <h2 style="font-family:'Fraunces',serif;color:var(--forest);margin-bottom:6px;">Scholar panel</h2>
+        <div style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">${list.length ? 'Choose a scholar to open their panel.' : 'No scholar yet. Add one in Admin → Scholars.'}</div>
+        ${list.map(s=>`<button class="btn-ghost" style="width:100%;margin-bottom:8px;gap:10px;" onclick="scholarPick('${escapeHtml(s.id)}')">${scholarAvatarHtml(s,28)} ${escapeHtml(s.name)}</button>`).join('')}
+        <button class="btn-ghost" style="width:100%;margin-top:8px;" onclick="showView('app')">${icon('home',14)} Back to app</button></div></div>`;
+      return;
+    }
+    render0.apply(this, arguments);
+    /* signed-in phone that is not linked to a scholar yet */
+    if(root && !scholarSession && FB.on && !FB.staff){
+      const h = root.querySelector('h2'), note = h && h.nextElementSibling;
+      if(note){
+        note.textContent = 'Copy your ID code and send it to the admin. After the admin adds it in Admin → Scholars, tap “Check again”.';
+        note.insertAdjacentHTML('afterend', `<button class="btn-primary" style="margin:0 auto 10px;" onclick="p2pCopyId()">${icon('share',14)} Copy ID code</button><button class="btn-ghost" style="margin:0 auto 10px;" onclick="fbRecheckRole().then(()=>openScholarPanel())">${icon('refresh',14)} Check again</button>`);
+      }
+    }
+  };
+})();
+
+/* the Scholar panel opens for everyone; it has its own login / ID check */
+function openScholarPanel(){
+  if(staffAllowed('scholar')){ openStaffArea('scholar'); return; }
+  const allowed = staffAllowed;
+  staffAllowed = which => which==='scholar' || allowed(which);
+  try{ showView('scholar'); }finally{ staffAllowed = allowed; }
+  renderScholarView();
+}
+(function(){
+  const open0 = openStaffFromSettings;
+  openStaffFromSettings = function(mode){
+    if(mode!=='staff') return open0.apply(this, arguments);
+    closeSettings(); setTimeout(openScholarPanel, 220);
+  };
+})();
+
+/* Google password manager: suggest saved logins, and offer to save after a successful one */
+(function(){
+  const PAIRS = [['sch-user','sch-pass'],['shp-user','shp-pass'],['tpn-user','tpn-pass'],['sec-ue','sec-up'],['own-em','own-pw'],['ca-em','ca-pw'],['rc-em','rc-pw'],['sec-em','sec-pw']];
+  const tag = ()=> PAIRS.forEach(([u,p])=>{
+    const a = document.getElementById(u), b = document.getElementById(p);
+    if(!a || !b || b.dataset.pw) return;
+    b.dataset.pw = '1';
+    a.name = 'username'; a.setAttribute('autocomplete','username'); a.setAttribute('autocapitalize','none');
+    b.name = 'password';
+    if(b.getAttribute('autocomplete')!=='new-password') b.setAttribute('autocomplete','current-password');
+  });
+  new MutationObserver(tag).observe(document.body, { childList:true, subtree:true }); tag();
+
+  const val = id => ((document.getElementById(id)||{}).value||'');
+  function save(id, password){
+    if(!id || !password || !window.PasswordCredential || !navigator.credentials) return;
+    try{ navigator.credentials.store(new PasswordCredential({ id, password, name:id })).catch(()=>{}); }catch(e){}
+  }
+  const ls = k => { try{ return localStorage.getItem(k); }catch(e){ return null; } };
+  const ss = k => { try{ return sessionStorage.getItem(k); }catch(e){ return null; } };
+  function wrap(fn, u, p, state, ok){
+    const orig = window[fn]; if(typeof orig!=='function') return;
+    window[fn] = async function(){
+      const id = val(u).trim(), pw = val(p), before = state();
+      const r = await orig.apply(this, arguments);
+      if(ok(state(), before)) save(id, pw);
+      return r;
+    };
+  }
+  const changed = (now, before)=> !!now && now!==before;
+  wrap('scholarLogin','sch-user','sch-pass', ()=>scholarSession, changed);
+  wrap('shopPanelLogin','shp-user','shp-pass', ()=>shopPanelOk, changed);
+  wrap('tpnLogin','tpn-user','tpn-pass', ()=>tpnOk, changed);
+  wrap('secUnlock','sec-ue','sec-up', ()=>ss('dc:adm-unlock'), changed);
+  wrap('ownRestore','own-em','own-pw', ()=>ss('dc:adm-unlock'), changed);
+  wrap('secRecover','rc-em','rc-pw', ()=>ls('dc:adm-keep'), changed);
+  wrap('teamLogin','ca-em','ca-pw', ()=>ls('dc:co-wait'), now=>now==='1');
+  wrap('ownSetup','sec-em','sec-pw', ()=>(secAdminDoc()||{}).credUid, changed);
+  wrap('secAddCred','sec-em','sec-pw', ()=>SEC.ok, now=>now==='Admin password saved');
+})();
 </script>
 </body>
 </html>
