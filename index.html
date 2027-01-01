@@ -22667,6 +22667,11 @@ rtcHostStop = async function(){ const r = await _rtcHostStop.apply(this, argumen
 I18N['Scholar panel'] = { hi:'स्कॉलर पैनल', ur:'اسکالر پینل' };
 
 /* admin: choose which scholar's panel to open */
+function scholarAddNew(){
+  if(!staffAllowed('admin')) return;
+  if(typeof secNeedsLock==='function' && secNeedsLock()){ secUnlockUi('admin'); return; }
+  showView('admin'); renderAdmin(); setAdminSection('scholars'); openScholarAdminModal();
+}
 function scholarPick(id){
   if(!staffAllowed('admin')) return;
   if(typeof secNeedsLock==='function' && secNeedsLock()){ secUnlockUi('scholar'); return; }
@@ -22682,6 +22687,7 @@ function scholarPick(id){
         <h2 style="font-family:'Fraunces',serif;color:var(--forest);margin-bottom:6px;">Scholar panel</h2>
         <div style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">${list.length ? 'Choose a scholar to open their panel.' : 'No scholar yet. Add one in Admin → Scholars.'}</div>
         ${list.map(s=>`<button class="btn-ghost" style="width:100%;margin-bottom:8px;gap:10px;" onclick="scholarPick('${escapeHtml(s.id)}')">${scholarAvatarHtml(s,28)} ${escapeHtml(s.name)}</button>`).join('')}
+        <button class="btn-primary" style="width:100%;justify-content:center;margin-top:8px;" onclick="scholarAddNew()">${icon('plus',15,'#fff')} Add new scholar</button>
         <button class="btn-ghost" style="width:100%;margin-top:8px;" onclick="showView('app')">${icon('home',14)} Back to app</button></div></div>`;
       return;
     }
