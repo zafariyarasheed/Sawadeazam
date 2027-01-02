@@ -22,6 +22,17 @@ import java.util.ArrayList;
 public class MainActivity extends BridgeActivity {
   private static final int REQ = 4711;
 
+  /* Phone back button: close the open popup or screen; on Home put the app in the background (audio keeps playing). */
+  @Override
+  public void onBackPressed() {
+    getBridge().getWebView().evaluateJavascript("window.swBack ? window.swBack() : false", new android.webkit.ValueCallback<String>() {
+      @Override
+      public void onReceiveValue(String handled) {
+        if (!"true".equals(handled)) moveTaskToBack(true);
+      }
+    });
+  }
+
   @Override
   public void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
@@ -256,6 +267,28 @@ public class MainActivity extends BridgeActivity {
     }
 
     @JavascriptInterface
+    public void openWeb(final String url, final String title) {
+      if (url == null || !url.startsWith("https://")) return;
+      runOnUiThread(new Runnable() {
+        public void run() {
+          startActivity(new Intent(MainActivity.this, WebActivity.class).putExtra("url", url).putExtra("title", title));
+        }
+      });
+    }
+
+    @JavascriptInterface
+    public void shareText(final String text) {
+      runOnUiThread(new Runnable() {
+        public void run() {
+          try {
+            Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+            startActivity(Intent.createChooser(i, "Share"));
+          } catch (Exception e) { }
+        }
+      });
+    }
+
+    @JavascriptInterface
     public boolean compassStart() {
       return cStart();
     }
@@ -275,6 +308,14 @@ public class MainActivity extends BridgeActivity {
       try {
         cDecl = new android.hardware.GeomagneticField((float) lat, (float) lon, 0f, System.currentTimeMillis()).getDeclination();
       } catch (Exception e) { }
+    }
+
+    @JavascriptInterface
+    public void secure(final boolean on) {
+      runOnUiThread(() -> {
+        int f = android.view.WindowManager.LayoutParams.FLAG_SECURE;
+        if (on) getWindow().addFlags(f); else getWindow().clearFlags(f);
+      });
     }
 
     @JavascriptInterface
